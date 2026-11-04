@@ -1,0 +1,2 @@
+#!/usr/bin/env sh
+printf "\033[1;31m\n  [ D E L E T E D ! ] -- BALETED! DELORTED! DELTEATED!\033[0m\n\n"

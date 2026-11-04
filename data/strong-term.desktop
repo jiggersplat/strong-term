@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=StrongTerm (Strong Bad Email Terminal)
+GenericName=Terminal Emulator
+Comment=Strong Bad Email Linux Terminal Emulator (Compy 386 / Tandy 400 / Lappy 486)
+Exec=/usr/bin/strong-term
+Icon=strong-term
+Terminal=false
+Categories=System;TerminalEmulator;Utility;
+Keywords=terminal;shell;prompt;command;strongbad;homestarrunner;sbemail;compy;
+StartupWMClass=strong-term
