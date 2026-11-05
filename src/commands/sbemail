@@ -1,8 +1,257 @@
-#!/usr/bin/env sh
-printf "\033[1;32m================================================\033[0m\n"
-printf "\033[1;33m  [ SBEMAIL: HOW DO YOU TYPE WITH BOXING GLOVES? ]\033[0m\n"
-printf "\033[1;32m================================================\033[0m\n"
-printf "Dear Strong Bad,\nHow do you type with boxing gloves on?\nYour pal,\nSome Guy\n\n"
-printf "STRONG BAD: Look, I told you a million times! These are my hands!\n"
-printf "Wait... DELETED! BALETED! DELTEATED!\n"
-printf "\033[1;32m================================================\033[0m\n"
+#!/usr/bin/env python3
+"""
+sbemail - Read a random Strong Bad Email in StrongTerm
+Quotes, episodes, and authentic audio clips faithfully extracted from the 1-200 sbemail marathon.
+"""
+
+import os
+import random
+import shutil
+import subprocess
+import sys
+import time
+
+try:
+    import winsound
+except ImportError:
+    winsound = None
+
+EMAILS = [
+    {
+        "num": 58,
+        "title": "dragon",
+        "computer": "compy386",
+        "intro": "The email, the email, what what, the email!",
+        "sound": "common/intro_email_what_what.wav",
+        "sender": "Ka-z",
+        "email": "Dear Strong Bad,\nCan you draw a dragon? I want to see your skills of an artist.\n-- Ka-z",
+        "reply": "STRONG BAD: Skills of an artist?! I'll show you skills of an artist!\n"
+                 "First you draw an S. For snake, or dragon, whatever.\n"
+                 "Next, a more different S. Close it up with some lines.\n"
+                 "Now, CONSUMMATE V's! CONSUMMATE!\n"
+                 "Let's put one of those beefy arms back on him for good measure.\n"
+                 "And the thatched-roof COTTAGES! TROGDOR THE BURNINATOR!",
+        "footer": "DELETED!",
+    },
+    {
+        "num": 45,
+        "title": "techno",
+        "computer": "compy386",
+        "intro": "Email is like a bunch of chocolate that I want to eat.",
+        "sound": "common/intro_techno.wav",
+        "sender": "Caleb",
+        "email": "Dear Strong Bad,\nDo you like techno music? Can you make a techno song?\n-- Caleb",
+        "reply": "STRONG BAD: Oh yeah, techno music! The system... is down.\n"
+                 "The system... is down. DOO-DOO-DOO-DOO-DOO!\n"
+                 "The Cheat, is that light switch installed so you can turn the lights on and off,\n"
+                 "or is it for throwing lightswitch raves?!",
+        "footer": "THE SYSTEM IS DOWN!",
+    },
+    {
+        "num": 50,
+        "title": "50 emails",
+        "computer": "compy386",
+        "intro": "[Strong Bad is away from his desk... enter Homestar Runner]",
+        "sound": "common/deleted_homestar_baleeted.wav",
+        "sender": "Mark",
+        "email": "Dear Strong Bad,\nCongratulations on reaching 50 emails!\n-- Mark",
+        "reply": "HOMESTAR: Oh boy! Strong Bad's computer! Let's see here...\n"
+                 "How do I get rid of this? B-A-L-E-E-T-E-D! Baleeted!\n"
+                 "That's not a word! Delteated! Del Taco?! Delorted!",
+        "footer": "BALEETED!",
+    },
+    {
+        "num": 118,
+        "title": "virus",
+        "computer": "compy386",
+        "intro": "Here I go once again with the email...",
+        "sound": "compy-386/compy_flagrant_error.wav",
+        "sender": "Edgar",
+        "email": "Dear Strong Bad,\nDid you get a virus on your computer?\n-- Edgar",
+        "reply": "STRONG BAD: Look, my Compy 386 is built like a tank!\n"
+                 "Wait, what is this pop-up? 'Your computer has been virus. Would you like to play again?'\n"
+                 "VIRUS = VERY YES?! That's not a good prize!\n"
+                 "*** FLAGRANT SYSTEM ERROR *** Computer over. Virus equals very yes.",
+        "footer": "FLAGRANT SYSTEM ERROR",
+    },
+    {
+        "num": 36,
+        "title": "guitar",
+        "computer": "tandy400",
+        "intro": "Scroll buttons, scroll buttons, one two, one two...",
+        "sound": "common/intro_scroll_buttons.wav",
+        "sender": "Matt",
+        "email": "Dear Strong Bad,\nCan you play the guitar with your boxing gloves on?\n-- Matt",
+        "reply": "STRONG BAD: Can I play guitar? Check this out:\n"
+                 "MEEDLY MEEDLY MEEDLY MEEDLY MEEEEEEE!\n"
+                 "Jugga jugga jugga MEEDLY MEEEE!\n"
+                 "That is how you play the guitar with boxing gloves on!",
+        "footer": "MEEDLY MEEEE!",
+    },
+    {
+        "num": 119,
+        "title": "animal",
+        "computer": "lappy486",
+        "intro": "Tell me what's the deal with email...",
+        "sound": "lappy-486/lappy_power_on.wav",
+        "sender": "Stu-pud Jr.",
+        "email": "Dear Strong Bad,\nWhat would you look like if you were an animal?\n-- Stu-pud Jr.",
+        "reply": "STRONG BAD: Well Stu-pud Jr., if I was my own made-up animal,\n"
+                 "I would probably be the coolest made-up animal ever made up.\n"
+                 "Claws, horns, tusks, tentacles, power doors, 15-year drivetrain warranty!\n"
+                 "Oh yeah, Lappy 486, print that out for real!",
+        "footer": "DELETED!",
+    },
+    {
+        "num": 1,
+        "title": "some kinda robot",
+        "computer": "tandy400",
+        "intro": "Oh, electronic mail!",
+        "sound": "common/intro_electronic_mail.wav",
+        "sender": "Abdi LaRue",
+        "email": "Dear Strong Bad,\nAre you some kind of robot?\n-- Abdi LaRue",
+        "reply": "STRONG BAD: Look, Abdi, does this look like a robot to you?!\n"
+                 "Do I look like I have flashing gears and wires? No!\n"
+                 "These boxing gloves are my hands, and I am 100% pure awesome!",
+        "footer": "DELETED!",
+    },
+    {
+        "num": 33,
+        "title": "gimmicks",
+        "computer": "tandy400",
+        "intro": "I'm gonna check my email, I'm gonna check it all day!",
+        "sound": "tandy-400/tandy_explosion_crash.wav",
+        "sender": "John",
+        "email": "Dear Strong Bad,\nWhat kind of gimmicks do you have?\n-- John",
+        "reply": "STRONG BAD: Gimmicks?! I don't need no stinkin' gimmicks!\n"
+                 "My emails are pure unadulterated genius!\n"
+                 "Wait, what is that smoke? What is that noise?!\n"
+                 "YOUR COMPUTER HAS A SPLODE.",
+        "footer": "A SPLODE!",
+    },
+    {
+        "num": 92,
+        "title": "japanese cartoon",
+        "computer": "compy386",
+        "intro": "Email, email, strong bad email, oh-oh-oh email!",
+        "sound": "common/deleted_delteated.wav",
+        "sender": "Stinkoman 20X6",
+        "email": "Dear Strong Bad,\nWhat would you look like if you were a Japanese cartoon?\n-- Greg",
+        "reply": "STRONG BAD: Gotta have blue hair! YOU GOTTA HAVE BLUE HAIR!\n"
+                 "Double deuce! ARE YOU ASKING FOR A CHALLENGE?!\n"
+                 "Ha ha! My robot mouth shoot power lasers!",
+        "footer": "20X6 CHALLENGE!",
+    },
+    {
+        "num": 144,
+        "title": "technology",
+        "computer": "lappy486",
+        "intro": "Everybody knows that the email is the best...",
+        "sound": "common/the_paper.wav",
+        "sender": "Ryan",
+        "email": "Dear Strong Bad,\nWhat is your favorite modern technology?\n-- Ryan",
+        "reply": "STRONG BAD: Check out the liquid crystal display on my Lappy 486.\n"
+                 "Look at that horizontal scroll blur. That is state-of-the-art!\n"
+                 "28 pounds of unbridled computing power right on my lap!",
+        "footer": "DELETED!",
+    },
+]
+
+
+def play_sound(rel_path):
+    """Play sound file asynchronously if found and voice clips are enabled in settings."""
+    if not rel_path:
+        return
+
+    # Respect user's `voice_sound` setting in ~/.config/strong-term/settings.json
+    cfg_path = os.path.join(os.path.expanduser("~"), ".config", "strong-term", "settings.json")
+    if os.path.isfile(cfg_path):
+        try:
+            import json
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            if not cfg.get("voice_sound", cfg.get("bell_sound", True)):
+                return
+        except Exception:
+            pass
+
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.join(script_dir, "..", "..", "resources", "sounds", rel_path),
+        os.path.join("/usr/share/strong-term", "resources", "sounds", rel_path),
+        os.path.join("/usr/local/share/strong-term", "resources", "sounds", rel_path),
+    ]
+
+    target = None
+    for c in candidates:
+        if os.path.isfile(c):
+            target = c
+            break
+
+    if not target:
+        return
+
+    # Linux CLI backends
+    for candidate in (["paplay"], ["pw-play"], ["aplay", "-q"], ["play", "-q"], ["mpv", "--no-video", "--really-quiet"]):
+        if shutil.which(candidate[0]):
+            try:
+                subprocess.Popen(candidate + [target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return
+            except OSError:
+                pass
+
+    # Windows fallback
+    if sys.platform == "win32" and winsound:
+        try:
+            winsound.PlaySound(target, winsound.SND_FILENAME | winsound.SND_ASYNC)
+        except Exception:
+            pass
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
+
+    email = random.choice(EMAILS)
+
+    # Update Lappy 486 subject bar and drop down The Paper if running inside StrongTerm
+    event_file = os.environ.get("STRONG_TERM_EVENT_FILE")
+    if event_file:
+        try:
+            with open(event_file, "a", encoding="utf-8") as ef:
+                ef.write(f"SUBJECT:{email['title']}\n")
+        except OSError:
+            pass
+
+    # Play matching extracted audio jingle in background!
+    play_sound(email.get("sound"))
+
+    # ANSI Colors
+    c_banner = "\033[1;32m" if email["computer"] == "tandy400" else "\033[1;36m"
+    c_song = "\033[1;33m"
+    c_text = "\033[0;37m" if email["computer"] != "tandy400" else "\033[0;32m"
+    c_bold = "\033[1;37m" if email["computer"] != "tandy400" else "\033[1;32m"
+    c_del = "\033[1;31m"
+    c_reset = "\033[0m"
+
+    print(f"\n{c_banner}================================================================{c_reset}")
+    print(f"{c_bold}  [ STRONG BAD EMAIL #{email['num']}: {email['title'].upper()} ]{c_reset}")
+    print(f"{c_banner}================================================================{c_reset}")
+    print(f"{c_song}♫ \"{email['intro']}\"{c_reset}\n")
+
+    for line in email["email"].split("\n"):
+        print(f"{c_text}{line}{c_reset}")
+
+    print(f"\n{c_bold}{email['reply']}{c_reset}\n")
+    print(f"{c_del}>>> [ {email['footer']} ] <<<{c_reset}")
+    print(f"{c_banner}================================================================{c_reset}\n")
+
+    sys.stdout.write("\a")
+    sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

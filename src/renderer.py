@@ -1,4 +1,25 @@
-"""Cairo vector graphics renderer for Strong Bad and his floating retro computer."""
+"""
+Cairo vector graphics renderer for StrongTerm.
+Pixel-accurately modeled directly after the Strong Bad Email 1-200 Marathon YouTube video
+(https://www.youtube.com/watch?v=QUOk5Cftpa4):
+- Tandy 400 (Emails #1-#40): Tapered cream bezel, dark charcoal barrel-curved CRT surround with white inner rim,
+  4 tilted green raster lines, top-left radial CRT glare, rainbow 5-pointed star with 3D extrusion,
+  dual 3D cylindrical contrast knobs, and left rubber foot.
+- Compy 386 (Emails #41-#118): Bowed beige outer casing, light-grey inner front bezel with black border,
+  recessed 3D dark-grey CRT surround, top-left diagonal CRT glare, 'COMPY 386' lower-left badge,
+  and two-tiered stepped pedestal base with left swivel disc.
+- Lappy 486 (Emails #119-#200): Wide olive-tan clamshell lid with blue outer rim, top ridge bar,
+  wide 4-way mitered bevels, green power LED + bold white 'Lappy 486' badge, bottom hinge & '///////' cooling vents,
+  plus authentic in-screen blue 'subject:' header bar and bottom '[R]eply [F]orward [D]elete' action bar.
+- CRT Face Reflection: Full-screen-proportioned reflection of Strong Bad's mask (dark crimson head oval,
+  black cheek lobes with grey rim highlight, gull-wing silver V-horns, teal forehead shield, glowing green eyes
+  with dual catchlights and animated blinking/squinting eyelids, and dark red muzzle with mouth box).
+- Foreground Strong Bad: Authentic over-the-shoulder large crimson-maroon head dome in the lower-right corner
+  with darker outer crescent rim shading and smooth auto-peek translucency.
+- Authentic Video Overlays:
+  - Full-screen CRT 'DELETED!!' / 'BALEETED!' / 'FLAGRANT SYSTEM ERROR' flash screens.
+  - 'The Paper' (tractor-feed dot-matrix printer banner) and 'New Paper' (Lappy 486 inkjet banner) rolling down from top.
+"""
 
 import math
 import cairo
@@ -6,7 +27,7 @@ import cairo
 
 def rounded_rect(cr, x, y, w, h, r):
     """Draw a rounded rectangle path in Cairo."""
-    r = min(r, w / 2.0, h / 2.0)
+    r = max(0.0, min(r, w / 2.0, h / 2.0))
     cr.new_sub_path()
     cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
     cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
@@ -15,1074 +36,1401 @@ def rounded_rect(cr, x, y, w, h, r):
     cr.close_path()
 
 
-def draw_desk_and_backdrop(cr, width, height, show_backdrop=True):
-    """Draw Strong Bad's basement computer room wall & desk or transparent floating aura."""
-    if show_backdrop:
-        # Classic Strong Bad basement dark teal/slate gradient wall
-        wall_grad = cairo.LinearGradient(0, 0, 0, height)
-        wall_grad.add_color_stop_rgba(0.0, 0.08, 0.11, 0.16, 0.96)
-        wall_grad.add_color_stop_rgba(0.68, 0.12, 0.16, 0.22, 0.98)
-        wall_grad.add_color_stop_rgba(1.0, 0.07, 0.09, 0.12, 0.99)
-        rounded_rect(cr, 4, 4, width - 8, height - 8, 18)
-        cr.set_source(wall_grad)
-        cr.fill_preserve()
-        cr.set_source_rgba(0.25, 0.32, 0.42, 0.7)
-        cr.set_line_width(2.0)
-        cr.stroke()
+def barrel_rect(cr, x, y, w, h, r, bow=6.0):
+    """Draw a convex curved rectangle path mimicking vintage curved CRT glass."""
+    r = max(0.0, min(r, w / 2.0, h / 2.0))
+    cr.new_sub_path()
+    cr.move_to(x + r, y)
+    cr.curve_to(x + w * 0.35, y - bow, x + w * 0.65, y - bow, x + w - r, y)
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.curve_to(x + w + bow, y + h * 0.35, x + w + bow, y + h * 0.65, x + w, y + h - r)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.curve_to(x + w * 0.65, y + h + bow, x + w * 0.35, y + h + bow, x + r, y + h)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.curve_to(x - bow, y + h * 0.65, x - bow, y + h * 0.35, x, y + r)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
 
-        # Wood-grain desk surface near bottom
-        desk_y = height * 0.68
-        desk_h = height - desk_y - 6
+
+def compute_monitor_geometry(width, height, model_style="compy386", show_backdrop=True):
+    """
+    Compute exact video-faithful bounding boxes `(comp_rect, screen_rect, vte_rect)`
+    based on normalized measurements from the Strong Bad Email 1-200 marathon video.
+    Leaves a subtle 22px bottom bar for the Homestar Runner style footer links.
+    """
+    footer_h = 22
+    avail_h = max(300, height - footer_h)
+
+    if model_style == "tandy400":
+        cx = int(width * 0.038)
+        cy = int(avail_h * 0.022)
+        cw = int(width * 0.924)
+        ch = int(avail_h * 0.955)
+
+        sx = int(width * 0.104)
+        sy = int(avail_h * 0.068)
+        sw = int(width * 0.792)
+        sh = int(avail_h * 0.762)
+
+        vx = sx + 14
+        vy = sy + 12
+        vw = max(180, sw - 28)
+        vh = max(140, sh - 24)
+
+    elif model_style == "lappy486":
+        cx = int(width * 0.016)
+        cy = int(avail_h * 0.028)
+        cw = int(width * 0.968)
+        ch = int(avail_h * 0.968)
+
+        sx = int(width * 0.100)
+        sy = int(avail_h * 0.108)
+        sw = int(width * 0.798)
+        sh = int(avail_h * 0.675)
+
+        # Reserve top subject header bar and bottom [R]eply [F]orward [D]elete bar inside Lappy screen
+        subj_h = max(26, int(sh * 0.095))
+        act_h = max(28, int(sh * 0.105))
+        vx = sx + 10
+        vy = sy + subj_h + 6
+        vw = max(180, sw - 20)
+        vh = max(120, sh - subj_h - act_h - 10)
+
+    else:  # compy386
+        cx = int(width * 0.064)
+        cy = int(avail_h * 0.018)
+        cw = int(width * 0.876)
+        ch = int(avail_h * 0.970)
+
+        sx = int(width * 0.140)
+        sy = int(avail_h * 0.098)
+        sw = int(width * 0.726)
+        sh = int(avail_h * 0.686)
+
+        vx = sx + 12
+        vy = sy + 10
+        vw = max(180, sw - 24)
+        vh = max(140, sh - 20)
+
+    return (cx, cy, cw, ch), (sx, sy, sw, sh), (vx, vy, vw, vh)
+
+
+def draw_desk_and_backdrop(cr, width, height, show_backdrop=False, theme=None):
+    """
+    Draw Strong Bad's computer room wall, desk, and outer black cartoon viewport frame
+    matching the exact colors and proportions of the YouTube marathon video.
+    When `show_backdrop=False` (default floating monitor mode), draws only a sleek
+    bottom navigation bar strip beneath the monitor.
+    """
+    footer_h = 22
+    scene_h = max(280, height - footer_h)
+
+    if not show_backdrop:
+        # In floating mode, draw a clean rounded dark footer bar just under the monitor & Strong Bad
+        bar_x = int(width * 0.06)
+        bar_w = max(200, (width - 4) - bar_x)
         cr.save()
-        rounded_rect(cr, 6, 6, width - 12, height - 12, 16)
-        cr.clip()
-        desk_grad = cairo.LinearGradient(0, desk_y, 0, height)
-        desk_grad.add_color_stop_rgb(0.0, 0.36, 0.23, 0.13)
-        desk_grad.add_color_stop_rgb(0.15, 0.30, 0.19, 0.10)
-        desk_grad.add_color_stop_rgb(1.0, 0.18, 0.11, 0.06)
-        cr.rectangle(6, desk_y, width - 12, desk_h)
-        cr.set_source(desk_grad)
-        cr.fill()
-
-        # Desk top bevel line
-        cr.move_to(6, desk_y)
-        cr.line_to(width - 6, desk_y)
-        cr.set_source_rgb(0.12, 0.07, 0.03)
-        cr.set_line_width(3.5)
+        rounded_rect(cr, bar_x, scene_h - 1, bar_w, footer_h + 1, 6)
+        cr.set_source_rgba(0.05, 0.05, 0.05, 0.94)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.35, 0.35, 0.35, 0.8)
+        cr.set_line_width(1.2)
         cr.stroke()
         cr.restore()
+        return
+
+    # Full room backdrop mode: paint bottom black Homestar Runner nav bar strip
+    cr.save()
+    cr.rectangle(0, scene_h, width, footer_h)
+    cr.set_source_rgb(0.0, 0.0, 0.0)
+    cr.fill()
+    cr.restore()
+
+    model = theme.get("model_style", "compy386") if theme else "compy386"
+
+    cr.save()
+    # Black outer frame background behind rounded cartoon viewport corners
+    cr.rectangle(0, 0, width, height)
+    cr.set_source_rgb(0.0, 0.0, 0.0)
+    cr.fill()
+
+    # Clip to rounded cartoon viewport frame (like the 4:3 Flash stage in the DVD marathon)
+    rounded_rect(cr, 2, 2, width - 4, scene_h - 2, 14)
+    cr.clip()
+
+    # 1. Computer Room Wall
+    if model == "tandy400":
+        # Slate-blue wall from Tandy 400 episodes (#345067 / #2b4458)
+        cr.set_source_rgb(0.18, 0.28, 0.37)
+        cr.paint()
+        # Subtle lighter slate diagonal band across upper wall
+        cr.move_to(0, 0)
+        cr.line_to(width, 0)
+        cr.line_to(width, scene_h * 0.52)
+        cr.curve_to(width * 0.65, scene_h * 0.38, width * 0.35, scene_h * 0.48, 0, scene_h * 0.62)
+        cr.close_path()
+        cr.set_source_rgb(0.22, 0.33, 0.43)
+        cr.fill()
+    else:
+        # Rich royal-blue wall from Compy 386 & Lappy 486 episodes (#0c3e69 / #0e4973)
+        cr.set_source_rgb(0.04, 0.24, 0.41)
+        cr.paint()
+        # Lighter blue diagonal wall lighting shape (seen on left & right of Compy in burst_01.png)
+        cr.move_to(0, scene_h * 0.28)
+        cr.curve_to(width * 0.30, scene_h * 0.42, width * 0.70, scene_h * 0.35, width, scene_h * 0.50)
+        cr.line_to(width, scene_h)
+        cr.line_to(0, scene_h)
+        cr.close_path()
+        cr.set_source_rgb(0.06, 0.29, 0.46)
+        cr.fill()
+
+    # 2. Flat Cartoon Olive-Brown Desk Surface (starts at ~80.5% of scene height)
+    desk_y = scene_h * 0.805
+    cr.rectangle(0, desk_y, width, scene_h - desk_y)
+    cr.set_source_rgb(0.44, 0.34, 0.08)  # #705614
+    cr.fill()
+
+    # Subtle darker brown lower desk shadow band
+    desk_mid_y = scene_h * 0.875
+    cr.rectangle(0, desk_mid_y, width, scene_h - desk_mid_y)
+    cr.set_source_rgb(0.39, 0.30, 0.07)  # #634d12
+    cr.fill()
+
+    cr.restore()
+
+    # Crisp cartoon black border around the stage
+    cr.save()
+    rounded_rect(cr, 2, 2, width - 4, scene_h - 2, 14)
+    cr.set_source_rgb(0.0, 0.0, 0.0)
+    cr.set_line_width(4.0)
+    cr.stroke()
+    cr.restore()
 
 
-def draw_floating_computer(cr, comp_rect, screen_rect, theme, power_pulse=0.0, disk_active=False):
-    """Draw the floating CRT / Lappy computer monitor frame around the VTE screen area."""
+def draw_floating_computer(
+    cr,
+    comp_rect,
+    screen_rect,
+    theme,
+    power_pulse=0.0,
+    disk_active=False,
+    lappy_subject="strongbad_email.exe",
+):
+    """Draw the Tandy 400, Compy 386, or Lappy 486 monitor frame around the screen."""
     model = theme.get("model_style", "compy386")
     if model == "tandy400":
         _draw_tandy400(cr, comp_rect, screen_rect, theme, power_pulse, disk_active)
     elif model == "lappy486":
-        _draw_lappy486(cr, comp_rect, screen_rect, theme, power_pulse, disk_active)
+        _draw_lappy486(cr, comp_rect, screen_rect, theme, power_pulse, disk_active, lappy_subject)
     else:
         _draw_compy386(cr, comp_rect, screen_rect, theme, power_pulse, disk_active)
 
 
-def _draw_monitor_shadow(cr, cx, cy, cw, ch):
-    """Ambient drop shadow beneath the floating computer housing."""
-    shadow_grad = cairo.RadialGradient(
-        cx + cw * 0.5, cy + ch + 18, cw * 0.08,
-        cx + cw * 0.5, cy + ch + 18, cw * 0.55
-    )
-    shadow_grad.add_color_stop_rgba(0.0, 0.0, 0.0, 0.0, 0.65)
-    shadow_grad.add_color_stop_rgba(1.0, 0.0, 0.0, 0.0, 0.0)
-    cr.save()
-    cr.scale(1.0, 0.25)
-    cr.arc(cx + cw * 0.5, (cy + ch + 12) * 4.0, cw * 0.52, 0, 2 * math.pi)
-    cr.restore()
-    cr.set_source(shadow_grad)
-    cr.fill()
+def _draw_star_five_pointed(cr, cx, cy, r_out, r_in, tilt=-0.12):
+    """Create a 5-pointed star path centered at (cx, cy)."""
+    cr.new_sub_path()
+    angle = -math.pi / 2.0 + tilt
+    step = math.pi / 5.0
+    for i in range(10):
+        r = r_out if (i % 2 == 0) else r_in
+        px = cx + r * math.cos(angle)
+        py = cy + r * math.sin(angle)
+        if i == 0:
+            cr.move_to(px, py)
+        else:
+            cr.line_to(px, py)
+        angle += step
+    cr.close_path()
 
 
-def _draw_compy386(cr, comp_rect, screen_rect, theme, power_pulse, disk_active):
+# =====================================================================
+# 1. TANDY 400 (Emails #1 - #40)
+# =====================================================================
+def _draw_tandy400(cr, comp_rect, screen_rect, theme, power_pulse, disk_active):
     """
-    Compy 386 (Emails #42–#118):
-    Classic 90s beige/cream CRT monitor sitting atop a horizontal desktop PC case base.
-    Features:
-    - Upper CRT monitor housing with bevel and swivel neck stand
-    - Horizontal desktop PC case base beneath monitor
-    - 5.25" floppy drive bay with flip latch
-    - 3.5" floppy disk slot with eject button
-    - Green TURBO LED & activity LED
-    - Square beige power push-button
-    - Compy 386 badge on upper-left monitor bezel
+    Faithful to 04_tandy_email20_deleted.png & 16_tandy_email1_paper.png from the YouTube marathon:
+    - Cream-beige outer monitor shell with arched top and slightly inward-tapering sides
+    - Chunky black rubber foot under the bottom-left corner
+    - Thick dark charcoal barrel-curved inner CRT surround with crisp white inner highlight rim
+    - Bottom-left bezel: 3D-extruded 5-pointed rainbow star, two angled 3D cylindrical black knobs,
+      and faint grey 'contrast' label beneath them.
     """
     cx, cy, cw, ch = comp_rect
     sx, sy, sw, sh = screen_rect
-    r_o, g_o, b_o = theme["bezel_outer"]
-    r_border = theme["bezel_border"]
 
-    _draw_monitor_shadow(cr, cx, cy, cw, ch)
+    mon_bot = cy + ch - int(ch * 0.038)
+    mon_h = mon_bot - cy
+    taper = cw * 0.010
 
-    # Base Desktop PC Case Dimensions
-    base_h = 36
-    base_y = cy + ch - 12
-    base_w = cw + 14
-    base_x = cx - 7
+    # 1. Chunky black trapezoidal rubber foot under bottom-left corner
+    foot_x = cx + cw * 0.040
+    foot_w = cw * 0.068
+    foot_top = mon_bot - 4
+    foot_bot = cy + ch + 2
+    cr.move_to(foot_x, foot_top)
+    cr.line_to(foot_x + foot_w, foot_top)
+    cr.line_to(foot_x + foot_w - 5, foot_bot)
+    cr.line_to(foot_x + 5, foot_bot)
+    cr.close_path()
+    cr.set_source_rgb(0.03, 0.03, 0.03)
+    cr.fill()
 
-    # Monitor swivel stand connecting desktop unit to CRT monitor
-    stand_w = cw * 0.32
-    stand_x = cx + (cw - stand_w) / 2.0
-    stand_y = base_y - 14
-    stand_h = 18
-    rounded_rect(cr, stand_x, stand_y, stand_w, stand_h, 4)
-    cr.set_source_rgb(r_o * 0.74, g_o * 0.74, b_o * 0.74)
+    # 2. Outer Tandy 400 Cream-Beige Casing (slightly arched top + slightly tapered sides)
+    r_c = 16.0
+    cr.new_sub_path()
+    cr.move_to(cx + r_c, cy + 4)
+    cr.curve_to(cx + cw * 0.35, cy - 5, cx + cw * 0.65, cy - 5, cx + cw - r_c, cy + 4)
+    cr.arc(cx + cw - r_c, cy + 4 + r_c, r_c, -math.pi / 2, 0)
+    cr.line_to(cx + cw - taper, mon_bot - r_c)
+    cr.arc(cx + cw - taper - r_c, mon_bot - r_c, r_c, 0, math.pi / 2)
+    cr.line_to(cx + taper + r_c, mon_bot)
+    cr.arc(cx + taper + r_c, mon_bot - r_c, r_c, math.pi / 2, math.pi)
+    cr.line_to(cx, cy + 4 + r_c)
+    cr.arc(cx + r_c, cy + 4 + r_c, r_c, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+    casing_grad = cairo.LinearGradient(cx, cy, cx, mon_bot)
+    casing_grad.add_color_stop_rgb(0.0, 0.85, 0.86, 0.76)  # #d9dcb2
+    casing_grad.add_color_stop_rgb(0.82, 0.82, 0.83, 0.75)  # #d1d3c0
+    casing_grad.add_color_stop_rgb(1.0, 0.77, 0.75, 0.63)   # #c4bf9f
+    cr.set_source(casing_grad)
     cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
-    cr.set_line_width(2.5)
-    cr.stroke()
-
-    # Desktop PC unit body
-    rounded_rect(cr, base_x, base_y, base_w, base_h, 5)
-    base_grad = cairo.LinearGradient(base_x, base_y, base_x, base_y + base_h)
-    base_grad.add_color_stop_rgb(0.0, min(1.0, r_o * 1.04), min(1.0, g_o * 1.04), min(1.0, b_o * 1.04))
-    base_grad.add_color_stop_rgb(1.0, r_o * 0.84, g_o * 0.84, b_o * 0.84)
-    cr.set_source(base_grad)
-    cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
+    cr.set_source_rgb(0.16, 0.17, 0.14)
     cr.set_line_width(3.0)
     cr.stroke()
 
-    # Horizontal seam accent on desktop unit
-    cr.move_to(base_x + 6, base_y + 12)
-    cr.line_to(base_x + base_w - 6, base_y + 12)
-    cr.set_source_rgba(0.2, 0.2, 0.2, 0.3)
-    cr.set_line_width(1.5)
+    # 3. Bright cream highlight rim just outside the dark CRT surround
+    pad_x = int(cw * 0.018)
+    pad_top = int(mon_h * 0.022)
+    pad_bot = int(mon_h * 0.024)
+    bx = sx - pad_x
+    by = sy - pad_top
+    bw = sw + pad_x * 2
+    bh = sh + pad_top + pad_bot
+
+    barrel_rect(cr, bx - 3, by - 3, bw + 6, bh + 6, 16, bow=7.0)
+    cr.set_source_rgb(0.90, 0.90, 0.84)
+    cr.set_line_width(3.0)
     cr.stroke()
 
-    # 5.25" Floppy Bay on Desktop Case (Center-Right)
-    f525_x = cx + cw * 0.34
-    f525_y = base_y + 8
-    f525_w = 118
-    f525_h = 20
-    rounded_rect(cr, f525_x, f525_y, f525_w, f525_h, 2)
-    cr.set_source_rgb(0.18, 0.17, 0.15)
+    # 4. Thick dark charcoal barrel-curved CRT surround (#2c2a2b)
+    barrel_rect(cr, bx, by, bw, bh, 14, bow=6.5)
+    cr.set_source_rgb(0.20, 0.20, 0.19)
     cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
-    cr.set_line_width(1.5)
+    cr.set_source_rgb(0.10, 0.10, 0.09)
+    cr.set_line_width(2.0)
     cr.stroke()
 
-    # 5.25" floppy slot
-    cr.rectangle(f525_x + 8, f525_y + 8, f525_w - 28, 4)
-    cr.set_source_rgb(0.05, 0.05, 0.05)
+    # 5. Crisp white/light-grey inner highlight line along left, bottom, and right of CRT opening
+    barrel_rect(cr, sx - 2, sy - 2, sw + 4, sh + 4, 8, bow=5.0)
+    cr.set_source_rgb(0.86, 0.86, 0.82)
+    cr.set_line_width(2.2)
+    cr.stroke()
+
+    # 6. Deep black CRT phosphor tube background
+    barrel_rect(cr, sx, sy, sw, sh, 6, bow=4.0)
+    cr.set_source_rgb(0.0, 0.0, 0.0)
     cr.fill()
-    # 5.25" drive lever latch
-    rounded_rect(cr, f525_x + f525_w - 18, f525_y + 5, 12, 10, 2)
-    cr.set_source_rgb(0.35, 0.34, 0.30)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.08, 0.08, 0.08)
-    cr.set_line_width(1.0)
-    cr.stroke()
 
-    # 3.5" Floppy Bay (Right of 5.25" bay)
-    f35_x = f525_x + f525_w + 14
-    f35_w = 88
-    f35_h = 20
-    if f35_x + f35_w < base_x + base_w - 55:
-        rounded_rect(cr, f35_x, f525_y, f35_w, f35_h, 2)
-        cr.set_source_rgb(0.22, 0.21, 0.19)
+    # 7. Lower-Left Bezel Controls (in the generous cream bezel band below `by + bh`)
+    bezel_bot_y = by + bh
+    strip_h = max(32.0, mon_bot - bezel_bot_y)
+    star_cx = cx + cw * 0.036
+    star_cy = bezel_bot_y + strip_h * 0.42
+    star_r_out = min(18.0, strip_h * 0.42)
+    star_r_in = star_r_out * 0.42
+
+    # 3D grey extrusion shadow to the right of the star (matching 04_tandy_email20_deleted.png)
+    _draw_star_five_pointed(cr, star_cx + 3.5, star_cy + 1.5, star_r_out, star_r_in, tilt=-0.15)
+    cr.set_source_rgb(0.45, 0.46, 0.42)
+    cr.fill()
+
+    # Rainbow-striped 5-pointed star
+    cr.save()
+    _draw_star_five_pointed(cr, star_cx, star_cy, star_r_out, star_r_in, tilt=-0.15)
+    cr.clip()
+    stripe_colors = [
+        (0.45, 0.72, 0.22),  # Top green tip
+        (0.95, 0.78, 0.12),  # Yellow
+        (0.94, 0.45, 0.10),  # Orange
+        (0.88, 0.14, 0.14),  # Red
+        (0.62, 0.22, 0.62),  # Purple
+        (0.24, 0.46, 0.78),  # Blue bottom
+    ]
+    sh_stripe = (star_r_out * 2.0) / len(stripe_colors)
+    sy_top = star_cy - star_r_out
+    for idx, col in enumerate(stripe_colors):
+        cr.rectangle(star_cx - star_r_out - 2, sy_top + idx * sh_stripe, star_r_out * 2 + 4, sh_stripe + 0.8)
+        cr.set_source_rgb(*col)
+        cr.fill()
+    cr.restore()
+
+    # Dual 3D angled cylindrical contrast knobs
+    knob_r = min(12.5, strip_h * 0.30)
+    knob1_x = star_cx + cw * 0.058
+    knob2_x = knob1_x + cw * 0.062
+    knobs_y = bezel_bot_y + strip_h * 0.46
+
+    for kx in (knob1_x, knob2_x):
+        # Soft beige-grey drop shadow on bezel beneath knob
+        cr.arc(kx + 4.0, knobs_y + 5.0, knob_r * 1.05, 0, 2 * math.pi)
+        cr.set_source_rgba(0.62, 0.59, 0.48, 0.65)
+        cr.fill()
+
+        # Black 3D cylinder base (shifted slightly down-right)
+        cr.arc(kx + 2.5, knobs_y + 2.0, knob_r, 0, 2 * math.pi)
+        cr.set_source_rgb(0.06, 0.06, 0.06)
         cr.fill_preserve()
-        cr.set_source_rgb(*r_border)
+        cr.set_source_rgb(0.0, 0.0, 0.0)
         cr.set_line_width(1.5)
         cr.stroke()
-        # 3.5" slot
-        cr.rectangle(f35_x + 6, f525_y + 8, f35_w - 22, 3)
-        cr.set_source_rgb(0.06, 0.06, 0.06)
-        cr.fill()
-        # Eject button
-        rounded_rect(cr, f35_x + f35_w - 14, f525_y + 7, 10, 6, 1)
-        cr.set_source_rgb(0.65, 0.62, 0.54)
-        cr.fill()
 
-    # Turbo LED & HDD Activity LED on Desktop Base (Left side of drive bays)
-    t_led_x = base_x + 32
-    t_led_y = base_y + 18
-    # Turbo LED (Green)
-    cr.arc(t_led_x, t_led_y, 4.0, 0, 2 * math.pi)
-    cr.set_source_rgb(0.2, 0.95, 0.2)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.1, 0.1, 0.1)
-    cr.set_line_width(1.2)
-    cr.stroke()
-    # Turbo text
-    cr.select_font_face("Monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    cr.set_font_size(8)
-    cr.set_source_rgb(0.18, 0.18, 0.16)
-    cr.move_to(t_led_x + 8, t_led_y + 3)
-    cr.show_text("TURBO")
+        # Front circular grey knob cap
+        cr.arc(kx - 1.5, knobs_y - 1.0, knob_r * 0.82, 0, 2 * math.pi)
+        cr.set_source_rgb(0.32, 0.32, 0.31)
+        cr.fill_preserve()
+        cr.set_source_rgb(0.08, 0.08, 0.08)
+        cr.set_line_width(1.5)
+        cr.stroke()
 
-    # HDD LED
-    h_led_x = t_led_x + 58
-    cr.arc(h_led_x, t_led_y, 4.0, 0, 2 * math.pi)
-    if disk_active:
-        cr.set_source_rgb(1.0, 0.65, 0.1)
-    else:
-        cr.set_source_rgb(0.35, 0.22, 0.08)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.1, 0.1, 0.1)
-    cr.set_line_width(1.2)
-    cr.stroke()
-    cr.set_source_rgb(0.18, 0.18, 0.16)
-    cr.move_to(h_led_x + 8, t_led_y + 3)
-    cr.show_text("HDD")
-
-    # Power push button (Square beige button on far right)
-    pbtn_x = base_x + base_w - 38
-    pbtn_y = base_y + 10
-    rounded_rect(cr, pbtn_x, pbtn_y, 18, 16, 2)
-    cr.set_source_rgb(0.92, 0.89, 0.80)
-    cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
-    cr.set_line_width(1.5)
-    cr.stroke()
-    # Power indicator dot
-    pulse = 0.75 + 0.25 * math.sin(power_pulse)
-    lr, lg, lb = theme["led_color"]
-    cr.arc(pbtn_x - 12, pbtn_y + 8, 3.5, 0, 2 * math.pi)
-    cr.set_source_rgb(lr * pulse, lg * pulse, lb * pulse)
-    cr.fill()
-
-    # --- CRT Monitor Housing ---
-    mon_h = ch - 20
-    rounded_rect(cr, cx, cy, cw, mon_h, 16)
-    bezel_grad = cairo.LinearGradient(cx, cy, cx, cy + mon_h)
-    bezel_grad.add_color_stop_rgb(0.0, min(1.0, r_o * 1.05), min(1.0, g_o * 1.05), min(1.0, b_o * 1.05))
-    bezel_grad.add_color_stop_rgb(1.0, r_o * 0.90, g_o * 0.90, b_o * 0.90)
-    cr.set_source(bezel_grad)
-    cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
-    cr.set_line_width(3.8)
-    cr.stroke()
-
-    # Side vents on Compy monitor housing
-    cr.set_source_rgba(0.15, 0.15, 0.15, 0.32)
-    cr.set_line_width(2.0)
-    for i in range(5):
-        vy = cy + 42 + i * 11
-        cr.move_to(cx + 8, vy)
-        cr.line_to(cx + 18, vy)
-        cr.move_to(cx + cw - 18, vy)
-        cr.line_to(cx + cw - 8, vy)
-    cr.stroke()
-
-    # Inner recessed CRT bezel
-    inner_pad = 12
-    rounded_rect(cr, sx - inner_pad, sy - inner_pad, sw + inner_pad * 2, sh + inner_pad * 2, 12)
-    cr.set_source_rgb(*theme["bezel_inner"])
-    cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
-    cr.set_line_width(2.5)
-    cr.stroke()
-
-    # CRT Phosphor screen background (behind VTE)
-    rounded_rect(cr, sx - 2, sy - 2, sw + 4, sh + 4, 6)
-    gr, gg, gb = theme["glow_rgb"]
-    cr.set_source_rgb(gr * 0.04, gg * 0.04, gb * 0.04)
-    cr.fill_preserve()
-    cr.set_source_rgba(gr, gg, gb, 0.45)
-    cr.set_line_width(1.5)
-    cr.stroke()
-
-    # Compy 386 Badge on upper-left bezel
-    cr.select_font_face("Monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    badge_x = cx + 24
-    badge_y = cy + 22
-    # Shadow text
-    cr.set_font_size(13)
-    cr.set_source_rgba(0.95, 0.95, 0.95, 0.8)
-    cr.move_to(badge_x, badge_y + 1)
-    cr.show_text("Compy 386")
-    cr.set_source_rgb(0.15, 0.15, 0.15)
-    cr.move_to(badge_x, badge_y)
-    cr.show_text("Compy 386")
-
-    cr.set_font_size(10)
-    cr.set_source_rgb(0.40, 0.38, 0.34)
-    cr.move_to(badge_x + 92, badge_y)
-    cr.show_text("// 386 DX TURBO")
+    # Faint grey lowercase 'contrast' label beneath the knobs
+    cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+    cr.set_font_size(max(9.0, strip_h * 0.22))
+    cr.set_source_rgb(0.64, 0.62, 0.54)
+    cr.move_to(knob1_x - knob_r * 0.6, knobs_y + knob_r + strip_h * 0.24)
+    cr.show_text("contrast")
 
 
-def _draw_tandy400(cr, comp_rect, screen_rect, theme, power_pulse, disk_active):
+# =====================================================================
+# 2. COMPY 386 (Emails #41 - #118)
+# =====================================================================
+def _draw_compy386(cr, comp_rect, screen_rect, theme, power_pulse, disk_active):
     """
-    Tandy 400 (Emails #1–#41):
-    Bulky early-80s beige/putty all-in-one computer casing.
-    Features:
-    - Heavy angled/trapezoidal lower skirt housing with ribbed front (no swivel neck!)
-    - Thick dark charcoal-brown inner CRT surround (#2b2620)
-    - Prominent horizontal side ventilation louvres along upper casing
-    - Dark brown/black badge plate on upper-left bezel with gold "TANDY 400"
-    - Chunky red/orange rocker power switch on lower-right
+    Faithful to burst_01.png & 06_compy_email41_debut.png from the YouTube marathon:
+    - Bowed warm-beige outer CRT housing with bold black cartoon outline
+    - Light-grey inner front bezel panel with its own crisp black rounded border
+    - Recessed dark-grey 3D screen frame (darker top/left shadow, medium-grey right/bottom highlight)
+    - 'COMPY 386' in medium grey in the lower-left bezel panel
+    - Two-tiered stepped pedestal stand with left swivel disc resting on the brown desk
     """
     cx, cy, cw, ch = comp_rect
     sx, sy, sw, sh = screen_rect
-    r_o, g_o, b_o = theme["bezel_outer"]
-    r_border = theme["bezel_border"]
 
-    _draw_monitor_shadow(cr, cx, cy, cw, ch)
+    stand_h = int(ch * 0.105)
+    mon_h = ch - stand_h
+    mon_bot = cy + mon_h
 
-    # Tandy all-in-one trapezoidal lower skirt housing
-    skirt_h = 32
-    skirt_y = cy + ch - 16
+    # 1. Two-Tiered Stepped Pedestal Base (underneath the monitor)
+    # Small curved swivel disc on the left under COMPY 386
+    swiv_x = cx + cw * 0.115
+    swiv_w = cw * 0.068
     cr.save()
-    cr.move_to(cx - 10, skirt_y + skirt_h)
-    cr.line_to(cx + 6, skirt_y)
-    cr.line_to(cx + cw - 6, skirt_y)
-    cr.line_to(cx + cw + 10, skirt_y + skirt_h)
+    cr.move_to(swiv_x, mon_bot - 2)
+    cr.curve_to(swiv_x + swiv_w * 0.25, mon_bot + stand_h * 0.22, swiv_x + swiv_w * 0.75, mon_bot + stand_h * 0.22, swiv_x + swiv_w, mon_bot - 2)
     cr.close_path()
-    skirt_grad = cairo.LinearGradient(cx, skirt_y, cx, skirt_y + skirt_h)
-    skirt_grad.add_color_stop_rgb(0.0, r_o * 0.92, g_o * 0.92, b_o * 0.92)
-    skirt_grad.add_color_stop_rgb(1.0, r_o * 0.72, g_o * 0.72, b_o * 0.72)
-    cr.set_source(skirt_grad)
+    cr.set_source_rgb(0.68, 0.64, 0.54)
     cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
+    cr.set_source_rgb(0.45, 0.42, 0.34)
+    cr.set_line_width(1.5)
+    cr.stroke()
+
+    # Upper recessed neck tier (#aea78c)
+    neck_x = cx + cw * 0.095
+    neck_w = cw * 0.810
+    neck_h = stand_h * 0.42
+    cr.rectangle(neck_x, mon_bot - 1, neck_w, neck_h)
+    cr.set_source_rgb(0.68, 0.65, 0.55)
+    cr.fill()
+    # Darker shadow strip right under monitor bottom edge
+    cr.rectangle(neck_x, mon_bot - 1, neck_w, neck_h * 0.32)
+    cr.set_source_rgb(0.61, 0.58, 0.48)
+    cr.fill()
+
+    # Lower flared trapezoidal pedestal foot (#cac3af top bevel, #b8b299 front face)
+    foot_top_y = mon_bot + neck_h - 1
+    foot_bot_y = cy + ch
+    bevel_y = foot_top_y + (foot_bot_y - foot_top_y) * 0.48
+    foot_x_top = neck_x
+    foot_x_bot = cx + cw * 0.048
+    foot_w_bot = cw * 0.904
+
+    # Top bevel of pedestal foot
+    cr.move_to(foot_x_top, foot_top_y)
+    cr.line_to(foot_x_top + neck_w, foot_top_y)
+    cr.line_to(foot_x_bot + foot_w_bot, bevel_y)
+    cr.line_to(foot_x_bot, bevel_y)
+    cr.close_path()
+    cr.set_source_rgb(0.79, 0.76, 0.69)  # #cac3af
+    cr.fill()
+
+    # Front vertical face of pedestal foot
+    cr.rectangle(foot_x_bot, bevel_y, foot_w_bot, foot_bot_y - bevel_y)
+    cr.set_source_rgb(0.72, 0.70, 0.60)  # #b8b299
+    cr.fill()
+    cr.restore()
+
+    # 2. Outer Bowed Warm-Beige Monitor Casing (#bcb4a7 / #b6ae96)
+    r_out = 26.0
+    bow_x = cw * 0.012
+    cr.new_sub_path()
+    cr.move_to(cx + r_out, cy)
+    cr.line_to(cx + cw - r_out, cy)
+    cr.arc(cx + cw - r_out, cy + r_out, r_out, -math.pi / 2, 0)
+    cr.curve_to(cx + cw + bow_x, cy + mon_h * 0.35, cx + cw + bow_x, cy + mon_h * 0.65, cx + cw, mon_bot - r_out)
+    cr.arc(cx + cw - r_out, mon_bot - r_out, r_out, 0, math.pi / 2)
+    cr.line_to(cx + r_out, mon_bot)
+    cr.arc(cx + r_out, mon_bot - r_out, r_out, math.pi / 2, math.pi)
+    cr.curve_to(cx - bow_x, cy + mon_h * 0.65, cx - bow_x, cy + mon_h * 0.35, cx, cy + r_out)
+    cr.arc(cx + r_out, cy + r_out, r_out, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+    cr.set_source_rgb(0.73, 0.70, 0.61)  # #bab29c
+    cr.fill_preserve()
+    cr.set_source_rgb(0.08, 0.08, 0.06)
     cr.set_line_width(3.2)
     cr.stroke()
 
-    # Front ribs along the trapezoidal skirt
-    cr.set_source_rgba(0.12, 0.10, 0.08, 0.35)
-    cr.set_line_width(2.0)
-    for ry in (skirt_y + 9, skirt_y + 17, skirt_y + 24):
-        inset = (ry - skirt_y) * 0.28
-        cr.move_to(cx + 10 - inset, ry)
-        cr.line_to(cx + cw - 10 + inset, ry)
-    cr.stroke()
-    cr.restore()
+    # 3. Inner Light-Grey Front Bezel Panel (#c6c3c7) with crisp black border
+    panel_pad_x = cw * 0.025
+    panel_pad_top = mon_h * 0.028
+    panel_pad_bot = mon_h * 0.032
+    px = cx + panel_pad_x
+    py = cy + panel_pad_top
+    pw = cw - panel_pad_x * 2
+    ph = mon_h - panel_pad_top - panel_pad_bot
+    r_pan = 18.0
 
-    # Main Tandy 400 Monitor Housing (boxy, early-80s all-in-one)
-    housing_h = ch - 12
-    rounded_rect(cr, cx, cy, cw, housing_h, 10)
-    housing_grad = cairo.LinearGradient(cx, cy, cx, cy + housing_h)
-    housing_grad.add_color_stop_rgb(0.0, min(1.0, r_o * 1.04), min(1.0, g_o * 1.04), min(1.0, b_o * 1.04))
-    housing_grad.add_color_stop_rgb(1.0, r_o * 0.86, g_o * 0.86, b_o * 0.86)
-    cr.set_source(housing_grad)
+    cr.new_sub_path()
+    cr.move_to(px + r_pan, py)
+    cr.line_to(px + pw - r_pan, py)
+    cr.arc(px + pw - r_pan, py + r_pan, r_pan, -math.pi / 2, 0)
+    cr.curve_to(px + pw + bow_x * 0.7, py + ph * 0.35, px + pw + bow_x * 0.7, py + ph * 0.65, px + pw, py + ph - r_pan)
+    cr.arc(px + pw - r_pan, py + ph - r_pan, r_pan, 0, math.pi / 2)
+    cr.line_to(px + r_pan, py + ph)
+    cr.arc(px + r_pan, py + ph - r_pan, r_pan, math.pi / 2, math.pi)
+    cr.curve_to(px - bow_x * 0.7, py + ph * 0.65, px - bow_x * 0.7, py + ph * 0.35, px, py + r_pan)
+    cr.arc(px + r_pan, py + r_pan, r_pan, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+    cr.set_source_rgb(0.78, 0.77, 0.78)  # #c6c3c7
     cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
-    cr.set_line_width(4.0)
+    cr.set_source_rgb(0.08, 0.08, 0.08)
+    cr.set_line_width(2.4)
     cr.stroke()
 
-    # Prominent horizontal side louvre vents along top sides
-    cr.set_source_rgba(0.12, 0.10, 0.08, 0.45)
-    cr.set_line_width(2.5)
-    for i in range(8):
-        vy = cy + 34 + i * 9
-        cr.move_to(cx + 6, vy)
-        cr.line_to(cx + 22, vy)
-        cr.move_to(cx + cw - 22, vy)
-        cr.line_to(cx + cw - 6, vy)
-    cr.stroke()
+    # 4. Recessed Dark-Grey CRT Screen Surround (darker top/left shadow #3e3b3f, lighter right/bottom #6e6e6e)
+    rim_x = sx - int(cw * 0.018)
+    rim_y = sy - int(mon_h * 0.020)
+    rim_w = sw + int(cw * 0.036)
+    rim_h = sh + int(mon_h * 0.040)
 
-    # Top ventilation grille slots on Tandy top casing
-    cr.set_line_width(2.0)
-    for j in range(12):
-        vx = cx + cw * 0.25 + j * (cw * 0.50 / 12.0)
-        cr.move_to(vx, cy + 5)
-        cr.line_to(vx + 6, cy + 12)
-    cr.stroke()
-
-    # Thick dark charcoal-brown inner CRT bezel (#2b2620)
-    inner_pad = 16
-    rounded_rect(cr, sx - inner_pad, sy - inner_pad, sw + inner_pad * 2, sh + inner_pad * 2, 14)
-    cr.set_source_rgb(0.17, 0.15, 0.13)
-    cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
-    cr.set_line_width(3.0)
-    cr.stroke()
-
-    # CRT Phosphor screen background (amber)
-    rounded_rect(cr, sx - 2, sy - 2, sw + 4, sh + 4, 6)
-    gr, gg, gb = theme["glow_rgb"]
-    cr.set_source_rgb(gr * 0.04, gg * 0.04, gb * 0.04)
-    cr.fill_preserve()
-    cr.set_source_rgba(gr, gg, gb, 0.45)
-    cr.set_line_width(1.5)
-    cr.stroke()
-
-    # Dark brown/black badge plate on upper-left bezel reading "TANDY 400" in orange/gold
-    plate_w = 120
-    plate_h = 20
-    plate_x = cx + 22
-    plate_y = cy + 18
-    rounded_rect(cr, plate_x, plate_y, plate_w, plate_h, 3)
-    cr.set_source_rgb(0.12, 0.10, 0.08)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.35, 0.28, 0.18)
-    cr.set_line_width(1.5)
-    cr.stroke()
-
-    cr.select_font_face("Monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    cr.set_font_size(12)
-    cr.set_source_rgb(1.0, 0.68, 0.10)
-    cr.move_to(plate_x + 8, plate_y + 14)
-    cr.show_text("TANDY 400")
-
-    # Chunky red/orange rocker power switch on the lower right
-    switch_w = 26
-    switch_h = 16
-    switch_x = sx + sw - 20
-    switch_y = sy + sh + inner_pad + 6
-    # Switch bezel surround
-    rounded_rect(cr, switch_x - 3, switch_y - 3, switch_w + 6, switch_h + 6, 2)
-    cr.set_source_rgb(0.12, 0.10, 0.08)
-    cr.fill()
-    # Red/orange rocker switch
-    rounded_rect(cr, switch_x, switch_y, switch_w, switch_h, 2)
-    cr.set_source_rgb(0.88, 0.22, 0.10)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.3, 0.05, 0.05)
-    cr.set_line_width(1.5)
-    cr.stroke()
-    # Rocker switch line indicator
-    cr.move_to(switch_x + switch_w * 0.5, switch_y + 2)
-    cr.line_to(switch_x + switch_w * 0.5, switch_y + switch_h - 2)
-    cr.set_source_rgb(1.0, 0.8, 0.8)
-    cr.set_line_width(2.0)
-    cr.stroke()
-
-    # Amber power LED indicator beside switch
-    led_x = switch_x - 22
-    led_y = switch_y + switch_h * 0.5
-    pulse = 0.75 + 0.25 * math.sin(power_pulse)
-    lr, lg, lb = theme["led_color"]
-    cr.arc(led_x, led_y, 4.5, 0, 2 * math.pi)
-    cr.set_source_rgb(lr * pulse, lg * pulse, lb * pulse)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.1, 0.1, 0.1)
-    cr.set_line_width(1.2)
-    cr.stroke()
-
-    # Single wide retro 5.25" floppy bay on lower center
-    tf_w = 125
-    tf_h = 14
-    tf_x = cx + cw * 0.42
-    tf_y = sy + sh + inner_pad + 6
-    rounded_rect(cr, tf_x, tf_y, tf_w, tf_h, 2)
-    cr.set_source_rgb(0.15, 0.13, 0.10)
-    cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
-    cr.set_line_width(1.5)
-    cr.stroke()
-    # Floppy slit
-    cr.rectangle(tf_x + 6, tf_y + 5, tf_w - 22, 3)
-    cr.set_source_rgb(0.04, 0.03, 0.02)
-    cr.fill()
-    # LED
-    cr.arc(tf_x + tf_w - 9, tf_y + 7, 2.8, 0, 2 * math.pi)
-    if disk_active:
-        cr.set_source_rgb(1.0, 0.25, 0.1)
-    else:
-        cr.set_source_rgb(0.3, 0.1, 0.05)
+    rounded_rect(cr, rim_x, rim_y, rim_w, rim_h, 12)
+    rim_grad = cairo.LinearGradient(rim_x, rim_y, rim_x + rim_w, rim_y + rim_h)
+    rim_grad.add_color_stop_rgb(0.0, 0.25, 0.23, 0.25)   # Dark top-left shadow
+    rim_grad.add_color_stop_rgb(0.48, 0.32, 0.31, 0.33)
+    rim_grad.add_color_stop_rgb(0.52, 0.44, 0.44, 0.44)
+    rim_grad.add_color_stop_rgb(1.0, 0.53, 0.53, 0.53)   # Lighter bottom-right highlight
+    cr.set_source(rim_grad)
     cr.fill()
 
+    # 5. Pure Black CRT Screen (#000000)
+    rounded_rect(cr, sx, sy, sw, sh, 4)
+    cr.set_source_rgb(0.0, 0.0, 0.0)
+    cr.fill()
 
-def _draw_lappy486(cr, comp_rect, screen_rect, theme, power_pulse, disk_active):
+    # 6. Lower-Left 'COMPY 386' Badge (inside the light-grey front bezel panel below the screen)
+    badge_y = rim_y + rim_h + (py + ph - (rim_y + rim_h)) * 0.68
+    badge_x = rim_x + 4
+    font_sz = max(13.0, (py + ph - (rim_y + rim_h)) * 0.46)
+
+    cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    cr.set_font_size(font_sz)
+    cr.set_source_rgb(0.46, 0.46, 0.46)
+    cr.move_to(badge_x, badge_y)
+    cr.show_text("COMPY ")
+    ext = cr.text_extents("COMPY ")
+
+    cr.select_font_face("Sans", cairo.FONT_SLANT_ITALIC, cairo.FONT_WEIGHT_NORMAL)
+    cr.set_font_size(font_sz)
+    cr.move_to(badge_x + ext.x_advance, badge_y)
+    cr.show_text("386")
+
+
+# =====================================================================
+# 3. LAPPY 486 (Emails #119 - #200+)
+# =====================================================================
+def _draw_lappy486(cr, comp_rect, screen_rect, theme, power_pulse, disk_active, lappy_subject="strongbad_email.exe"):
     """
-    Lappy 486 (Emails #119–#174):
-    Comically thick, boxy dark-slate/charcoal clamshell laptop ("28 lbs").
-    Features:
-    - Top lid latch tabs on upper bezel
-    - Thick dark grey clamshell lid casing
-    - "Lappy 486" badge with yellow/cyan diagonal stripe emblem on lower-left bezel
-    - Wide ribbed cylindrical laptop hinge barrel at bottom connecting to deck
-    - Dark slate laptop keyboard deck base with battery status LEDs
+    Faithful to 13_lappy_email119_read.png & 14_lappy_email174_newpaper.png from the YouTube marathon:
+    - Outer teal-blue lid edge around the wide clamshell
+    - Putty / olive-tan clamshell lid with horizontal top ridge bar
+    - Wide 4-way mitered inward bevels around the LCD screen
+    - Lower-left glowing green LED + bold white 'Lappy 486' badge with dark outline
+    - Bottom laptop keyboard deck with center hinge latch and '///////' diagonal cooling vents
+    - Inside the Lappy 486 LCD screen:
+      - Top blue gradient 'subject:' header bar with white underline
+      - Bottom white divider line and '[R]eply  [F]orward  [D]elete' action bar
     """
     cx, cy, cw, ch = comp_rect
     sx, sy, sw, sh = screen_rect
-    r_o, g_o, b_o = theme["bezel_outer"]
-    r_border = theme["bezel_border"]
 
-    _draw_monitor_shadow(cr, cx, cy, cw, ch)
+    deck_h = int(ch * 0.062)
+    lid_h = ch - deck_h
+    lid_bot = cy + lid_h
 
-    # Wide Ribbed Cylindrical Laptop Hinge Barrel at Bottom
-    hinge_h = 22
-    hinge_y = cy + ch - 14
-    hinge_w = cw * 0.88
-    hinge_x = cx + (cw - hinge_w) / 2.0
-
-    # Lower clamshell deck base extending below the hinge
-    deck_h = 24
-    deck_y = hinge_y + 6
-    deck_w = cw + 8
-    deck_x = cx - 4
-    rounded_rect(cr, deck_x, deck_y, deck_w, deck_h, 4)
-    cr.set_source_rgb(r_o * 0.70, g_o * 0.70, b_o * 0.72)
+    # 1. Outer teal-blue lid rim (#0e4973)
+    rounded_rect(cr, cx - 5, cy - 4, cw + 10, lid_h + 6, 8)
+    cr.set_source_rgb(0.05, 0.28, 0.45)
     cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
-    cr.set_line_width(2.5)
-    cr.stroke()
-
-    # Laptop battery status LEDs on lower deck (Green, Yellow, Red)
-    for idx, (led_col, is_on) in enumerate([
-        ((0.2, 0.9, 0.2), True),
-        ((0.9, 0.8, 0.2), True),
-        ((0.9, 0.2, 0.2), disk_active),
-    ]):
-        lx = deck_x + 36 + idx * 16
-        ly = deck_y + 12
-        cr.arc(lx, ly, 3.2, 0, 2 * math.pi)
-        if is_on:
-            cr.set_source_rgb(*led_col)
-        else:
-            cr.set_source_rgb(led_col[0] * 0.3, led_col[1] * 0.3, led_col[2] * 0.3)
-        cr.fill_preserve()
-        cr.set_source_rgb(0.08, 0.08, 0.08)
-        cr.set_line_width(1.0)
-        cr.stroke()
-
-    # Cylinder hinge barrel
-    rounded_rect(cr, hinge_x, hinge_y, hinge_w, hinge_h, 8)
-    hinge_grad = cairo.LinearGradient(hinge_x, hinge_y, hinge_x, hinge_y + hinge_h)
-    hinge_grad.add_color_stop_rgb(0.0, r_o * 0.65, g_o * 0.65, b_o * 0.68)
-    hinge_grad.add_color_stop_rgb(0.35, min(1.0, r_o * 1.15), min(1.0, g_o * 1.15), min(1.0, b_o * 1.18))
-    hinge_grad.add_color_stop_rgb(1.0, r_o * 0.50, g_o * 0.50, b_o * 0.52)
-    cr.set_source(hinge_grad)
-    cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
-    cr.set_line_width(2.5)
-    cr.stroke()
-
-    # Ribbed hinge segments
-    cr.set_source_rgba(0.05, 0.05, 0.08, 0.5)
+    cr.set_source_rgb(0.03, 0.14, 0.24)
     cr.set_line_width(2.0)
-    rib_step = 24
-    num_ribs = int(hinge_w / rib_step)
-    for r in range(1, num_ribs):
-        rx = hinge_x + r * rib_step
-        cr.move_to(rx, hinge_y + 2)
-        cr.line_to(rx, hinge_y + hinge_h - 2)
     cr.stroke()
 
-    # Clamshell Screen Lid Casing (thick dark slate)
-    lid_h = ch - 14
-    rounded_rect(cr, cx, cy, cw, lid_h, 8)
-    lid_grad = cairo.LinearGradient(cx, cy, cx, cy + lid_h)
-    lid_grad.add_color_stop_rgb(0.0, min(1.0, r_o * 1.10), min(1.0, g_o * 1.10), min(1.0, b_o * 1.14))
-    lid_grad.add_color_stop_rgb(1.0, r_o * 0.82, g_o * 0.82, b_o * 0.85)
-    cr.set_source(lid_grad)
+    # 2. Main Olive-Tan Clamshell Lid (#bbbe9f)
+    rounded_rect(cr, cx, cy, cw, lid_h, 4)
+    cr.set_source_rgb(0.73, 0.74, 0.62)
     cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
-    cr.set_line_width(4.0)
+    cr.set_source_rgb(0.35, 0.36, 0.28)
+    cr.set_line_width(2.0)
     cr.stroke()
 
-    # Screen Latch Tabs at Top
-    for lx in (cx + cw * 0.18, cx + cw * 0.82 - 28):
-        rounded_rect(cr, lx, cy - 4, 28, 8, 2)
-        cr.set_source_rgb(0.15, 0.16, 0.19)
-        cr.fill_preserve()
-        cr.set_source_rgb(*r_border)
-        cr.set_line_width(1.5)
-        cr.stroke()
-
-    # Inner recessed LCD screen bezel
-    inner_pad = 12
-    rounded_rect(cr, sx - inner_pad, sy - inner_pad, sw + inner_pad * 2, sh + inner_pad * 2, 8)
-    cr.set_source_rgb(*theme["bezel_inner"])
-    cr.fill_preserve()
-    cr.set_source_rgb(*r_border)
-    cr.set_line_width(2.5)
+    # Top horizontal ridge bar across the very top of the Lappy lid
+    ridge_h = max(10.0, lid_h * 0.026)
+    cr.rectangle(cx + 2, cy + 2, cw - 4, ridge_h)
+    cr.set_source_rgb(0.76, 0.78, 0.66)
+    cr.fill()
+    cr.move_to(cx + 2, cy + 2 + ridge_h)
+    cr.line_to(cx + cw - 2, cy + 2 + ridge_h)
+    cr.set_source_rgb(0.58, 0.60, 0.46)
+    cr.set_line_width(2.0)
     cr.stroke()
 
-    # LCD Blue/Cyan Screen Background
-    rounded_rect(cr, sx - 2, sy - 2, sw + 4, sh + 4, 4)
-    gr, gg, gb = theme["glow_rgb"]
-    cr.set_source_rgb(gr * 0.04, gg * 0.04, gb * 0.04)
-    cr.fill_preserve()
-    cr.set_source_rgba(gr, gg, gb, 0.45)
-    cr.set_line_width(1.5)
+    # 3. Wide 4-Way Mitered Inward Bevel Frame
+    bx = cx + int(cw * 0.016)
+    by = cy + int(ridge_h + 4)
+    bw = cw - int(cw * 0.032)
+    bh = int((sy + sh) - by + lid_h * 0.082)
+
+    # Top bevel trapezoid (darker olive-tan #a5a67b)
+    cr.move_to(bx, by)
+    cr.line_to(bx + bw, by)
+    cr.line_to(sx + sw, sy)
+    cr.line_to(sx, sy)
+    cr.close_path()
+    cr.set_source_rgb(0.65, 0.65, 0.48)
+    cr.fill()
+
+    # Left bevel trapezoid (medium-light olive-tan #b3b391)
+    cr.move_to(bx, by)
+    cr.line_to(sx, sy)
+    cr.line_to(sx, sy + sh)
+    cr.line_to(bx, by + bh)
+    cr.close_path()
+    cr.set_source_rgb(0.70, 0.70, 0.57)
+    cr.fill()
+
+    # Right bevel trapezoid (medium olive-tan #aaab84)
+    cr.move_to(bx + bw, by)
+    cr.line_to(bx + bw, by + bh)
+    cr.line_to(sx + sw, sy + sh)
+    cr.line_to(sx + sw, sy)
+    cr.close_path()
+    cr.set_source_rgb(0.67, 0.67, 0.52)
+    cr.fill()
+
+    # Bottom bevel trapezoid (lighter olive-tan #b8b896)
+    cr.move_to(bx, by + bh)
+    cr.line_to(sx, sy + sh)
+    cr.line_to(sx + sw, sy + sh)
+    cr.line_to(bx + bw, by + bh)
+    cr.close_path()
+    cr.set_source_rgb(0.72, 0.72, 0.59)
+    cr.fill()
+
+    # Miter seam lines at the 4 corners
+    cr.set_source_rgba(0.42, 0.43, 0.32, 0.65)
+    cr.set_line_width(1.6)
+    cr.move_to(bx, by); cr.line_to(sx, sy)
+    cr.move_to(bx + bw, by); cr.line_to(sx + sw, sy)
+    cr.move_to(bx, by + bh); cr.line_to(sx, sy + sh)
+    cr.move_to(bx + bw, by + bh); cr.line_to(sx + sw, sy + sh)
     cr.stroke()
 
-    # Top Bezel text
+    # 4. Black LCD Screen & Authentic Lappy Email Client Bars
+    cr.rectangle(sx - 2, sy - 2, sw + 4, sh + 4)
+    cr.set_source_rgb(0.0, 0.0, 0.0)
+    cr.fill()
+
+    # 4a. Top Blue Gradient Subject Header Bar inside the Lappy screen (13_lappy_email119_read.png)
+    subj_h = max(24, int(sh * 0.088))
+    subj_grad = cairo.LinearGradient(sx, sy, sx, sy + subj_h)
+    subj_grad.add_color_stop_rgb(0.0, 0.30, 0.27, 0.72)  # #4d45b8
+    subj_grad.add_color_stop_rgb(0.5, 0.45, 0.46, 0.78)  # #7375c7
+    subj_grad.add_color_stop_rgb(1.0, 0.28, 0.25, 0.70)  # #4740b3
+    cr.rectangle(sx + 2, sy + 2, sw - 4, subj_h)
+    cr.set_source(subj_grad)
+    cr.fill()
+
+    # Subject text
+    cr.select_font_face("Monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+    cr.set_font_size(max(12.0, subj_h * 0.62))
+    cr.set_source_rgb(0.95, 0.96, 1.0)
+    cr.move_to(sx + 10, sy + subj_h * 0.76)
+    cr.show_text(f"subject: {lappy_subject}")
+
+    # White horizontal separator line under the blue subject bar
+    sep_top_y = sy + subj_h + 5
+    cr.move_to(sx + 2, sep_top_y)
+    cr.line_to(sx + sw - 2, sep_top_y)
+    cr.set_source_rgb(0.88, 0.88, 0.88)
+    cr.set_line_width(2.0)
+    cr.stroke()
+
+    # 4b. Bottom '[R]eply   [F]orward   [D]elete' Action Bar inside the Lappy screen
+    act_h = max(26, int(sh * 0.098))
+    sep_bot_y = sy + sh - act_h
+    cr.move_to(sx + 2, sep_bot_y)
+    cr.line_to(sx + sw - 2, sep_bot_y)
+    cr.set_source_rgb(0.88, 0.88, 0.88)
+    cr.set_line_width(2.0)
+    cr.stroke()
+
+    act_font_sz = max(11.0, act_h * 0.46)
     cr.select_font_face("Monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    cr.set_font_size(12)
-    cr.set_source_rgb(0.75, 0.78, 0.85)
-    cr.move_to(cx + 26, cy + 20)
-    cr.show_text("LAPPY 486 // 28 LBS WORKSTATION")
+    cr.set_font_size(act_font_sz)
 
-    # Lappy 486 Badge with yellow/cyan stripe emblem on lower-left bezel
-    badge_x = sx
-    badge_y = sy + sh + inner_pad + 6
-    badge_w = 120
-    badge_h = 18
-    rounded_rect(cr, badge_x, badge_y, badge_w, badge_h, 3)
-    cr.set_source_rgb(0.12, 0.13, 0.16)
+    actions = [("R", "eply"), ("F", "orward"), ("D", "elete")]
+    cur_ax = sx + 6
+    text_ay = sep_bot_y + act_h * 0.72
+    box_h = act_h * 0.66
+    box_y = sep_bot_y + (act_h - box_h) * 0.55
+
+    for first_ch, rest_str in actions:
+        ch_ext = cr.text_extents(first_ch)
+        box_w = max(11.0, ch_ext.width + 4.0)
+        # Blue highlight box behind first letter
+        cr.rectangle(cur_ax, box_y, box_w, box_h)
+        cr.set_source_rgb(0.20, 0.16, 0.72)  # #3329b8
+        cr.fill()
+        # First letter in white
+        cr.set_source_rgb(0.96, 0.96, 1.0)
+        cr.move_to(cur_ax + 2.0, text_ay)
+        cr.show_text(first_ch)
+        # Rest of label in white
+        cr.move_to(cur_ax + box_w + 1.0, text_ay)
+        cr.show_text(rest_str)
+        rest_ext = cr.text_extents(rest_str)
+        cur_ax += box_w + rest_ext.x_advance + 10.0
+
+    # 5. Lower-Left Green Power LED & Bold White 'Lappy 486' Badge
+    badge_strip_top = by + bh
+    badge_strip_h = max(24.0, lid_bot - badge_strip_top)
+    led_x = cx + cw * 0.042
+    led_y = badge_strip_top + badge_strip_h * 0.45
+    led_r = max(5.5, badge_strip_h * 0.22)
+
+    pulse = 0.85 + 0.15 * math.sin(power_pulse)
+    cr.new_sub_path()
+    cr.arc(led_x, led_y, led_r, 0, 2 * math.pi)
+    cr.set_source_rgb(0.08, 0.85 * pulse, 0.12)
     cr.fill_preserve()
-    cr.set_source_rgb(0.4, 0.42, 0.48)
-    cr.set_line_width(1.2)
+    cr.set_source_rgb(0.12, 0.42, 0.12)
+    cr.set_line_width(1.4)
     cr.stroke()
 
-    # Yellow/Cyan stripe emblem on left of badge
-    cr.rectangle(badge_x + 5, badge_y + 4, 5, 10)
-    cr.set_source_rgb(1.0, 0.85, 0.1)
-    cr.fill()
-    cr.rectangle(badge_x + 11, badge_y + 4, 5, 10)
-    cr.set_source_rgb(0.2, 0.85, 1.0)
+    # White specular dot on LED
+    cr.new_sub_path()
+    cr.arc(led_x - led_r * 0.28, led_y - led_r * 0.28, led_r * 0.28, 0, 2 * math.pi)
+    cr.set_source_rgb(0.95, 1.0, 0.95)
     cr.fill()
 
-    cr.set_font_size(11)
-    cr.set_source_rgb(0.9, 0.92, 0.98)
-    cr.move_to(badge_x + 22, badge_y + 13)
-    cr.show_text("Lappy 486")
+    # 'Lappy 486' text in bold white with dark outline/shadow
+    lbl_x = led_x + led_r + 12.0
+    lbl_y = led_y + led_r * 0.75
+    cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    cr.set_font_size(max(13.0, badge_strip_h * 0.48))
+    cr.move_to(lbl_x, lbl_y)
+    cr.text_path("Lappy 486")
+    cr.set_source_rgb(0.32, 0.33, 0.25)
+    cr.set_line_width(3.2)
+    cr.stroke_preserve()
+    cr.set_source_rgb(0.96, 0.96, 0.94)
+    cr.fill()
 
-    # Power status LED on lower right
-    led_x = sx + sw - 14
-    led_y = badge_y + 9
-    pulse = 0.75 + 0.25 * math.sin(power_pulse)
-    lr, lg, lb = theme["led_color"]
-    cr.arc(led_x, led_y, 4.5, 0, 2 * math.pi)
-    cr.set_source_rgb(lr * pulse, lg * pulse, lb * pulse)
+    # 6. Bottom Laptop Base Deck, Hinge Block, and '///////' Cooling Vents
+    deck_y = lid_bot
+    cr.rectangle(cx - 2, deck_y, cw + 4, deck_h)
+    cr.set_source_rgb(0.68, 0.69, 0.56)
     cr.fill_preserve()
-    cr.set_source_rgb(0.08, 0.08, 0.08)
-    cr.set_line_width(1.2)
+    cr.set_source_rgb(0.38, 0.39, 0.30)
+    cr.set_line_width(2.0)
+    cr.stroke()
+
+    # Horizontal seam across deck
+    seam_y = deck_y + deck_h * 0.48
+    cr.move_to(cx - 2, seam_y)
+    cr.line_to(cx + cw + 2, seam_y)
+    cr.set_source_rgb(0.52, 0.53, 0.41)
+    cr.set_line_width(2.0)
+    cr.stroke()
+
+    # Center-left hinge block (from 13_lappy_email119_read.png: x=0.225W to 0.335W)
+    hinge_x = cx + cw * 0.215
+    hinge_w = cw * 0.095
+    cr.rectangle(hinge_x, deck_y, hinge_w, seam_y - deck_y)
+    cr.set_source_rgb(0.62, 0.63, 0.48)
+    cr.fill_preserve()
+    cr.set_source_rgb(0.42, 0.43, 0.32)
+    cr.set_line_width(1.8)
+    cr.stroke()
+
+    # 7 diagonal cooling vent slits '///////' on bottom-left of deck
+    cr.set_source_rgb(0.50, 0.51, 0.40)
+    cr.set_line_width(2.2)
+    vent_start_x = cx + cw * 0.015
+    for i in range(8):
+        vx = vent_start_x + i * (cw * 0.013)
+        cr.move_to(vx, deck_y + deck_h - 2)
+        cr.line_to(vx + 8, seam_y + 3)
     cr.stroke()
 
 
-
-def draw_face_reflection(cr, screen_rect, width, height, theme, anim_state):
+# =====================================================================
+# CRT SCREEN REFLECTION OF STRONG BAD'S FACE
+# =====================================================================
+def draw_face_reflection(cr, screen_rect, width, height, theme, anim_state, reflection_opacity=0.22):
     """
-    Draw a faint, authentic Homestar Runner CRT screen reflection of Strong Bad's face.
-    In sbemail cartoons:
-    - Faint reflection on the curved glass of the computer monitor
-    - Shows front of Strong Bad's face:
-      - Black upper mask dome
-      - Crimson-red lower mask & mouth area
-      - Sky-blue angular luchador eye-markings
-      - White squinting cartoon eyes
-    - Low opacity (alpha ~ 0.09-0.12) so terminal text remains completely readable
-    - Moves subtly with typing anim_state (head_bob, head_yaw)
+    Draw the video-faithful CRT glass reflection of Strong Bad's face.
+    Uses additive SCREEN blending (`cairo.OPERATOR_SCREEN`) so the terminal background
+    remains 100% solid opaque black and bright terminal text is never darkened or washed out.
     """
+    if reflection_opacity <= 0.01:
+        return
     sx, sy, sw, sh = screen_rect
     head_bob = anim_state.get("head_bob", 0.0)
     head_yaw = anim_state.get("head_yaw", 0.0)
+    eye_squint = anim_state.get("eye_squint", 0.0)
 
-    # Scale reflection based on screen dimensions
-    face_scale = min(sw / 750.0, sh / 550.0)
-    face_scale = max(0.65, min(1.25, face_scale))
-
-    # Center of reflection inside the screen, slightly lowered
-    fx = sx + sw * 0.5 + head_yaw * 12.0
-    fy = sy + sh * 0.58 - head_bob * 0.8
-    rx = 85 * face_scale
-    ry = 78 * face_scale
+    # In the YouTube video, the reflection spans almost the full height of the black screen
+    fx = sx + sw * 0.505 + head_yaw * 8.0
+    fy = sy + sh * 0.535 - head_bob * 0.5
+    ry = sh * 0.465
+    rx = ry * 0.92
 
     cr.save()
-    # Clip strictly inside the CRT phosphor screen rect
     rounded_rect(cr, sx, sy, sw, sh, 4)
     cr.clip()
 
-    cr.save()
+    # Render reflection into an intermediate group so internal shapes don't double-blend
+    cr.push_group()
+    # Fill group background with opaque black so OPERATOR_SCREEN only adds the face reflection
+    cr.set_source_rgb(0.0, 0.0, 0.0)
+    cr.paint()
     cr.translate(fx, fy)
 
-    # Base head silhouette (ellipse)
+    # 1. Outer Crimson Head Oval (#420505)
     cr.save()
-    cr.scale(1.05, 0.95)
-    cr.arc(0, 0, rx, 0, 2 * math.pi)
+    cr.scale(rx, ry)
+    cr.arc(0, 0, 1.0, 0, 2 * math.pi)
     cr.restore()
+    cr.set_source_rgb(0.28, 0.02, 0.02)
+    cr.fill_preserve()
 
-    # Clip inside reflection face boundary
+    # Clip all internal mask features to the head oval
     cr.save()
-    cr.clip_preserve()
+    cr.clip()
 
-    # Lower face: crimson-red mask
-    cr.set_source_rgba(0.85, 0.12, 0.10, 0.09)
-    cr.paint()
-
-    # Upper face: black mask dome
-    seam_y = ry * 0.04
-    cr.move_to(-rx * 1.2, -ry * 1.2)
-    cr.line_to(rx * 1.2, -ry * 1.2)
-    cr.line_to(rx * 1.2, seam_y)
-    cr.curve_to(
-        rx * 0.5, seam_y + 8 * face_scale,
-        -rx * 0.5, seam_y + 8 * face_scale,
-        -rx * 1.2, seam_y,
-    )
-    cr.close_path()
-    cr.set_source_rgba(0.06, 0.06, 0.08, 0.11)
-    cr.fill()
-
-    # Sky-blue luchador mask eye accents surrounding eyes
-    # Left blue eye marking
-    cr.move_to(-rx * 0.65, -ry * 0.28)
-    cr.line_to(-rx * 0.15, -ry * 0.38)
-    cr.line_to(-rx * 0.12, ry * 0.02)
-    cr.line_to(-rx * 0.62, ry * 0.08)
-    cr.close_path()
-    cr.set_source_rgba(0.24, 0.72, 1.0, 0.12)
-    cr.fill()
-
-    # Right blue eye marking
-    cr.move_to(rx * 0.65, -ry * 0.28)
-    cr.line_to(rx * 0.15, -ry * 0.38)
-    cr.line_to(rx * 0.12, ry * 0.02)
-    cr.line_to(rx * 0.62, ry * 0.08)
-    cr.close_path()
-    cr.set_source_rgba(0.24, 0.72, 1.0, 0.12)
-    cr.fill()
-
-    # Center crown forehead diamond
-    cr.move_to(0, -ry * 0.82)
-    cr.line_to(10 * face_scale, -ry * 0.65)
-    cr.line_to(0, -ry * 0.48)
-    cr.line_to(-10 * face_scale, -ry * 0.65)
-    cr.close_path()
-    cr.set_source_rgba(0.24, 0.72, 1.0, 0.11)
-    cr.fill()
-
-    # White cartoon squinting eyes
-    eye_w = 16 * face_scale
-    eye_h = 10 * face_scale
-    # Left eye
+    # Slightly brighter crimson forehead dome at the top
     cr.save()
-    cr.translate(-rx * 0.38, -ry * 0.15)
-    cr.scale(1.0, eye_h / eye_w)
-    cr.arc(0, 0, eye_w, 0, 2 * math.pi)
+    cr.scale(rx * 0.86, ry * 0.78)
+    cr.arc(0, -0.18, 1.0, 0, 2 * math.pi)
     cr.restore()
-    cr.set_source_rgba(0.96, 0.96, 0.96, 0.14)
+    cr.set_source_rgb(0.36, 0.03, 0.03)
     cr.fill()
 
-    # Right eye
-    cr.save()
-    cr.translate(rx * 0.38, -ry * 0.15)
-    cr.scale(1.0, eye_h / eye_w)
-    cr.arc(0, 0, eye_w, 0, 2 * math.pi)
-    cr.restore()
-    cr.set_source_rgba(0.96, 0.96, 0.96, 0.14)
+    # 2. Large Black Mask Cheek/Eye Area (#0e1114)
+    cr.move_to(-rx * 0.90, -ry * 0.05)
+    cr.curve_to(-rx * 0.92, -ry * 0.58, -rx * 0.45, -ry * 0.72, 0, -ry * 0.40)
+    cr.curve_to(rx * 0.45, -ry * 0.72, rx * 0.92, -ry * 0.58, rx * 0.90, -ry * 0.05)
+    cr.curve_to(rx * 0.88, ry * 0.48, rx * 0.52, ry * 0.78, 0, ry * 0.42)
+    cr.curve_to(-rx * 0.52, ry * 0.78, -rx * 0.88, ry * 0.48, -rx * 0.90, -ry * 0.05)
+    cr.close_path()
+    cr.set_source_rgb(0.05, 0.06, 0.07)
     cr.fill()
 
-    # Dark cartoon pupils
-    cr.arc(-rx * 0.36 + head_yaw * 2.0, -ry * 0.15, 3.5 * face_scale, 0, 2 * math.pi)
-    cr.arc(rx * 0.36 + head_yaw * 2.0, -ry * 0.15, 3.5 * face_scale, 0, 2 * math.pi)
-    cr.set_source_rgba(0.08, 0.08, 0.10, 0.15)
-    cr.fill()
-
-    # Squiggly Strong Bad mouth line
-    cr.move_to(-rx * 0.25, ry * 0.42)
-    cr.curve_to(
-        -rx * 0.10, ry * 0.48,
-        rx * 0.10, ry * 0.36,
-        rx * 0.25, ry * 0.42,
-    )
-    cr.set_source_rgba(0.08, 0.08, 0.10, 0.12)
-    cr.set_line_width(2.5 * face_scale)
+    # Subtle grey inner contour highlight along the lower-outer edges of the black mask (seen in 06_compy_email41_debut.png)
+    cr.set_source_rgb(0.18, 0.20, 0.22)
+    cr.set_line_width(max(2.0, rx * 0.022))
+    # Left cheek contour arc
+    cr.move_to(-rx * 0.86, ry * 0.05)
+    cr.curve_to(-rx * 0.78, ry * 0.42, -rx * 0.55, ry * 0.62, -rx * 0.36, ry * 0.68)
+    cr.stroke()
+    # Right cheek contour arc
+    cr.move_to(rx * 0.86, ry * 0.05)
+    cr.curve_to(rx * 0.78, ry * 0.42, rx * 0.55, ry * 0.62, rx * 0.36, ry * 0.68)
     cr.stroke()
 
-    cr.restore()  # Remove inner face clip
+    # 3. Dark Red Muzzle / Chin Dome (#3b0404) below the eyes
+    cr.save()
+    cr.translate(0, ry * 0.56)
+    cr.scale(rx * 0.44, ry * 0.44)
+    cr.arc(0, 0, 1.0, 0, 2 * math.pi)
+    cr.restore()
+    cr.set_source_rgb(0.32, 0.02, 0.02)
+    cr.fill()
 
-    # Faint head outline
-    cr.set_source_rgba(0.05, 0.05, 0.08, 0.10)
-    cr.set_line_width(3.0 * face_scale)
+    # 4. Muted Grey-Pink Rectangular Mouth Opening (visible in 16_tandy_email1_paper.png)
+    mouth_w = rx * 0.50
+    mouth_h = ry * 0.30
+    cr.move_to(-mouth_w * 0.48, ry * 0.46)
+    cr.curve_to(-mouth_w * 0.15, ry * 0.43, mouth_w * 0.15, ry * 0.43, mouth_w * 0.48, ry * 0.46)
+    cr.line_to(mouth_w * 0.50, ry * 0.46 + mouth_h)
+    cr.curve_to(mouth_w * 0.15, ry * 0.42 + mouth_h, -mouth_w * 0.15, ry * 0.42 + mouth_h, -mouth_w * 0.50, ry * 0.46 + mouth_h)
+    cr.close_path()
+    cr.set_source_rgb(0.34, 0.26, 0.26)
+    cr.fill()
+
+    # 5. Glowing Green Eyes tucked under the Silver V-Horns
+    for side in (-1, 1):
+        ex = side * rx * 0.31
+        ey = -ry * 0.13
+        erx = rx * 0.23
+        ery = ry * 0.18
+
+        cr.save()
+        cr.save()
+        cr.translate(ex, ey)
+        cr.rotate(side * 0.26)
+        cr.scale(erx, ery)
+        cr.new_sub_path()
+        cr.arc(0, 0, 1.0, 0, 2 * math.pi)
+        cr.restore()
+        cr.clip_preserve()
+
+        # Radial green phosphor eye glow
+        eye_grad = cairo.RadialGradient(ex, ey, erx * 0.1, ex, ey, erx)
+        eye_grad.add_color_stop_rgb(0.0, 0.14, 0.50, 0.14)
+        eye_grad.add_color_stop_rgb(0.7, 0.08, 0.34, 0.09)
+        eye_grad.add_color_stop_rgb(1.0, 0.04, 0.21, 0.05)
+        cr.set_source(eye_grad)
+        cr.fill()
+
+        # Two circular light-green specular catchlight dots in the upper-outer part of each eye
+        dot1_x = ex + (erx * 0.42 if side == 1 else -erx * 0.48)
+        dot1_y = ey - ery * 0.22
+        dot2_x = dot1_x + (erx * 0.26 if side == 1 else erx * 0.26)
+        dot2_y = dot1_y - ery * 0.26
+
+        cr.new_sub_path()
+        cr.arc(dot1_x, dot1_y, erx * 0.17, 0, 2 * math.pi)
+        cr.set_source_rgb(0.32, 0.58, 0.32)
+        cr.fill()
+
+        cr.new_sub_path()
+        cr.arc(dot2_x, dot2_y, erx * 0.10, 0, 2 * math.pi)
+        cr.set_source_rgb(0.36, 0.62, 0.36)
+        cr.fill()
+
+        # Animated expression / squint eyelid (clipped cleanly to the eye oval)
+        if eye_squint > 0.05:
+            cr.save()
+            cr.translate(ex, ey)
+            cr.rotate(side * 0.26)
+            cr.rectangle(-erx * 1.2, ery * (1.0 - eye_squint * 1.3), erx * 2.4, ery * 1.5)
+            cr.set_source_rgb(0.04, 0.05, 0.06)
+            cr.fill()
+            cr.restore()
+        cr.restore()
+
+    # 6. Continuous Gull-Wing Silver V-Horn Brow Piece
+    # Starts at sharp bottom point (0, ry * 0.16), sweeps up and outward to horn tips at (-rx*0.56, -ry*0.72) and (rx*0.56, -ry*0.72)
+    cr.move_to(0, ry * 0.16)
+    # Left outer edge curving up and outward over the left eye to the left horn tip
+    cr.curve_to(-rx * 0.22, -ry * 0.12, -rx * 0.62, -ry * 0.30, -rx * 0.56, -ry * 0.72)
+    # Left inner edge curving down to meet the blue shield
+    cr.curve_to(-rx * 0.40, -ry * 0.44, -rx * 0.26, -ry * 0.22, 0, -ry * 0.10)
+    # Right inner edge curving up to right horn tip
+    cr.curve_to(rx * 0.26, -ry * 0.22, rx * 0.40, -ry * 0.44, rx * 0.56, -ry * 0.72)
+    # Right outer edge curving down to center bottom vertex
+    cr.curve_to(rx * 0.62, -ry * 0.30, rx * 0.22, -ry * 0.12, 0, ry * 0.16)
+    cr.close_path()
+
+    cr.set_source_rgb(0.36, 0.38, 0.40)  # #5c6166 silver-grey
+    cr.fill_preserve()
+    cr.set_source_rgb(0.18, 0.20, 0.22)
+    cr.set_line_width(max(2.0, rx * 0.018))
     cr.stroke()
 
-    cr.restore()  # Restore translation
-    cr.restore()  # Restore screen clip
+    # Darker inner bevel shading along the bottom V of the silver horns
+    cr.move_to(0, ry * 0.13)
+    cr.curve_to(-rx * 0.18, -ry * 0.10, -rx * 0.48, -ry * 0.26, -rx * 0.50, -ry * 0.56)
+    cr.curve_to(-rx * 0.36, -ry * 0.32, -rx * 0.18, -ry * 0.12, 0, ry * 0.03)
+    cr.curve_to(rx * 0.18, -ry * 0.12, rx * 0.36, -ry * 0.32, rx * 0.50, -ry * 0.56)
+    cr.curve_to(rx * 0.48, -ry * 0.26, rx * 0.18, -ry * 0.10, 0, ry * 0.13)
+    cr.close_path()
+    cr.set_source_rgb(0.28, 0.30, 0.32)
+    cr.fill()
+
+    # 7. Teal-Blue Forehead Shield nestled inside the silver V
+    sh_top_y = -ry * 0.33
+    sh_bot_y = ry * 0.03
+    sh_w = rx * 0.28
+
+    cr.move_to(0, sh_bot_y)
+    cr.curve_to(-sh_w * 0.55, -ry * 0.12, -sh_w * 0.95, -ry * 0.24, -sh_w, sh_top_y)
+    cr.curve_to(-sh_w * 0.45, sh_top_y - ry * 0.08, sh_w * 0.45, sh_top_y - ry * 0.08, sh_w, sh_top_y)
+    cr.curve_to(sh_w * 0.95, -ry * 0.24, sh_w * 0.55, -ry * 0.12, 0, sh_bot_y)
+    cr.close_path()
+
+    cr.set_source_rgb(0.14, 0.30, 0.38)  # #244d61
+    cr.fill_preserve()
+    cr.set_source_rgb(0.10, 0.22, 0.28)
+    cr.set_line_width(max(2.0, rx * 0.018))
+    cr.stroke()
+
+    # Upper-left highlight band inside the blue shield (seen in 06_compy_email41_debut.png)
+    cr.move_to(-sh_w * 0.82, sh_top_y + ry * 0.02)
+    cr.curve_to(-sh_w * 0.35, sh_top_y - ry * 0.05, sh_w * 0.35, sh_top_y - ry * 0.05, sh_w * 0.82, sh_top_y + ry * 0.02)
+    cr.set_source_rgb(0.19, 0.38, 0.47)
+    cr.set_line_width(max(3.0, rx * 0.028))
+    cr.stroke()
+
+    cr.restore()  # Remove head oval clip
+
+    # Composite the reflection onto the CRT glass using OPERATOR_SCREEN so terminal text stays 100% bright
+    # and the black screen stays 100% opaque
+    cr.pop_group_to_source()
+    cr.set_operator(cairo.OPERATOR_SCREEN)
+    cr.paint_with_alpha(reflection_opacity)
+    cr.restore()
 
 
+# =====================================================================
+# CRT SCANLINES & GLASS CORNER GLARE
+# =====================================================================
 def draw_crt_scanlines(cr, screen_rect, theme):
-    """Draw subtle CRT scanlines and glass reflection over the VTE terminal."""
+    """
+    Draw the soft upper-left CRT glass corner glare and model-specific scanlines
+    faithful to 04_tandy_email20_deleted.png and 06_compy_email41_debut.png.
+    """
     sx, sy, sw, sh = screen_rect
+    model = theme.get("model_style", "compy386")
+
     cr.save()
     rounded_rect(cr, sx, sy, sw, sh, 4)
     cr.clip()
 
-    # Horizontal scanlines every 3px
-    cr.set_source_rgba(0.0, 0.0, 0.0, 0.16)
-    cr.set_line_width(1.0)
-    y = int(sy)
-    end_y = int(sy + sh)
-    while y < end_y:
-        cr.move_to(sx, y + 0.5)
-        cr.line_to(sx + sw, y + 0.5)
-        y += 3
-    cr.stroke()
+    # 1. Soft Top-Left CRT Corner Glare (only on CRT monitors: Tandy 400 & Compy 386)
+    if model in ("tandy400", "compy386"):
+        glare_r = min(sw * 0.18, sh * 0.24)
+        gx = sx + glare_r * 0.28
+        gy = sy + glare_r * 0.28
+        glare_grad = cairo.RadialGradient(gx, gy, glare_r * 0.05, gx, gy, glare_r)
+        glare_grad.add_color_stop_rgba(0.0, 0.90, 0.90, 0.90, 0.48)
+        glare_grad.add_color_stop_rgba(0.45, 0.65, 0.65, 0.65, 0.24)
+        glare_grad.add_color_stop_rgba(1.0, 0.0, 0.0, 0.0, 0.0)
+        cr.rectangle(sx, sy, glare_r * 1.4, glare_r * 1.4)
+        cr.set_source(glare_grad)
+        cr.fill()
 
-    # Subtle CRT corner vignette & phosphor glass sheen
-    gr, gg, gb = theme["glow_rgb"]
-    sheen = cairo.LinearGradient(sx, sy, sx + sw * 0.4, sy + sh * 0.5)
-    sheen.add_color_stop_rgba(0.0, gr, gg, gb, 0.06)
-    sheen.add_color_stop_rgba(0.5, 1.0, 1.0, 1.0, 0.02)
-    sheen.add_color_stop_rgba(1.0, 0.0, 0.0, 0.0, 0.0)
-    cr.rectangle(sx, sy, sw, sh)
-    cr.set_source(sheen)
-    cr.fill()
+    # 2. Tandy 400 Tilted Green Raster Scanlines (4 lines sloping up from left to right)
+    if model == "tandy400":
+        cr.set_line_width(2.4)
+        cr.set_source_rgba(0.14, 0.34, 0.09, 0.55)
+        y_fracs = (0.25, 0.49, 0.72, 0.96)
+        slope = sh * 0.12
+        for yf in y_fracs:
+            ly = sy + sh * yf
+            cr.move_to(sx, ly)
+            cr.line_to(sx + sw, ly - slope)
+        cr.stroke()
+
     cr.restore()
 
 
-def _draw_boxing_glove(cr, gx, gy, scale, side, punch_offset, tilt):
-    """Draw one of Strong Bad's red boxing gloves poised at the keyboard."""
+# =====================================================================
+# AUTHENTIC VIDEO SCREEN OVERLAYS (DELETED!! / VIRUS / THE PAPER)
+# =====================================================================
+def draw_screen_alert_overlay(cr, screen_rect, theme, alert_state):
+    """
+    Draw full-screen CRT flash overlays matching the YouTube video:
+    - 'DELETED!!' on Tandy 400 (22_del_c.png): solid phosphor green #0c8212 screen with giant black blocky pixel text.
+    - 'DELETED!!' / 'BALEETED!' on Compy/Lappy (26_compy_del3.png): solid royal blue #113f7c screen with white pixel text.
+    - 'FLAGRANT SYSTEM ERROR' (11_compy_email118_virus.png): solid blue #3b4fa0 screen with white DOS text.
+    """
+    if not alert_state or alert_state.get("alpha", 0.0) <= 0.02:
+        return
+
+    sx, sy, sw, sh = screen_rect
+    alpha = min(1.0, alert_state.get("alpha", 1.0))
+    kind = alert_state.get("kind", "deleted")
+    title = alert_state.get("title", "DELETED!!")
+    sub = alert_state.get("subtitle", "")
+    model = theme.get("model_style", "compy386")
+
     cr.save()
-    cr.translate(gx, gy - punch_offset)
-    cr.rotate(tilt)
-    cr.scale(scale * (-1 if side == "right" else 1), scale)
+    rounded_rect(cr, sx, sy, sw, sh, 4)
+    cr.clip()
 
-    # Glove wrist cuff
-    rounded_rect(cr, -30, 16, 60, 30, 8)
-    cuff_grad = cairo.LinearGradient(-30, 16, 30, 46)
-    cuff_grad.add_color_stop_rgb(0.0, 0.78, 0.10, 0.10)
-    cuff_grad.add_color_stop_rgb(1.0, 0.52, 0.05, 0.05)
-    cr.set_source(cuff_grad)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.06, 0.06, 0.06)
-    cr.set_line_width(3.5)
-    cr.stroke()
+    if kind == "virus":
+        bg_rgb = (0.23, 0.31, 0.63)  # #3b4fa0 from 11_compy_email118_virus.png
+        fg_rgb = (0.94, 0.95, 1.0)
+    elif kind == "asplode":
+        bg_rgb = (0.06, 0.32, 0.06)
+        fg_rgb = (0.45, 1.0, 0.45)
+    elif model == "tandy400":
+        bg_rgb = (0.05, 0.51, 0.07)  # #0c8212 from 22_del_c.png
+        fg_rgb = (0.0, 0.0, 0.0)     # Black blocky text
+    else:
+        bg_rgb = (0.07, 0.25, 0.49)  # #113f7c from 26_compy_del3.png
+        fg_rgb = (0.95, 0.96, 1.0)   # Crisp white blocky text
 
-    # White/gold wrist lace tag on the back of cuff
-    rounded_rect(cr, -16, 23, 32, 14, 3)
-    cr.set_source_rgb(0.92, 0.88, 0.78)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.1, 0.1, 0.1)
-    cr.set_line_width(2.0)
-    cr.stroke()
+    cr.set_source_rgba(bg_rgb[0], bg_rgb[1], bg_rgb[2], alpha * 0.80)
+    cr.paint()
 
-    # Main padded boxing glove fist
-    cr.arc(0, -6, 38, 0, 2 * math.pi)
-    glove_grad = cairo.RadialGradient(-10, -18, 6, 0, -6, 40)
-    glove_grad.add_color_stop_rgb(0.0, 0.98, 0.22, 0.18)
-    glove_grad.add_color_stop_rgb(0.7, 0.82, 0.09, 0.09)
-    glove_grad.add_color_stop_rgb(1.0, 0.55, 0.04, 0.04)
-    cr.set_source(glove_grad)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.06, 0.06, 0.06)
-    cr.set_line_width(3.8)
-    cr.stroke()
+    cr.select_font_face("Monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    if kind == "virus":
+        f_sz = max(18.0, sw * 0.042)
+        cr.set_font_size(f_sz)
+        lines = [
+            "FLAGRANT SYSTEM ERROR",
+            "",
+            "Computer over.",
+            "Virus = Very Yes.",
+        ]
+        start_y = sy + sh * 0.38
+        for idx, line in enumerate(lines):
+            ext = cr.text_extents(line)
+            lx = sx + (sw - ext.width) * 0.5
+            ly = start_y + idx * (f_sz * 1.25)
+            cr.set_source_rgba(fg_rgb[0], fg_rgb[1], fg_rgb[2], alpha)
+            cr.move_to(lx, ly)
+            cr.show_text(line)
+    else:
+        f_sz = max(36.0, sw * 0.105)
+        cr.set_font_size(f_sz)
+        ext = cr.text_extents(title)
+        tx = sx + (sw - ext.width) * 0.5
+        ty = sy + sh * 0.48
+        # Slight pixel block shadow
+        if fg_rgb[0] > 0.5:
+            cr.set_source_rgba(0.0, 0.0, 0.0, alpha * 0.45)
+            cr.move_to(tx + 3, ty + 3)
+            cr.show_text(title)
+        cr.set_source_rgba(fg_rgb[0], fg_rgb[1], fg_rgb[2], alpha)
+        cr.move_to(tx, ty)
+        cr.show_text(title)
 
-    # Thumb bulge on inner side
-    cr.arc(28, -4, 18, 0, 2 * math.pi)
-    cr.set_source(glove_grad)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.06, 0.06, 0.06)
-    cr.set_line_width(3.5)
-    cr.stroke()
-
-    # Cartoon specular highlight arc
-    cr.arc(-12, -20, 14, math.pi * 1.1, math.pi * 1.65)
-    cr.set_source_rgba(1.0, 0.72, 0.68, 0.65)
-    cr.set_line_width(4.0)
-    cr.stroke()
+        if sub:
+            sub_sz = max(14.0, sw * 0.032)
+            cr.set_font_size(sub_sz)
+            sext = cr.text_extents(sub)
+            cr.move_to(sx + (sw - sext.width) * 0.5, ty + f_sz * 0.75)
+            cr.show_text(sub)
 
     cr.restore()
 
 
-def draw_strong_bad_foreground(cr, width, height, anim_state):
+def draw_the_paper_overlay(cr, comp_rect, screen_rect, width, height, theme, paper_state):
     """
-    Draw the iconic over-the-shoulder / behind-the-head view of Strong Bad:
-    - Back of Strong Bad's red/black/sky-blue luchador mask with lace-up ties
-    - His bare muscular cartoon shoulders & arms reaching toward the keyboard
-    - Animated red boxing gloves hammering the keyboard when typing
+    Draw 'The Paper' (tractor-feed dot-matrix paper on Tandy 400 & Compy 386, from 16_tandy_email1_paper.png
+    and 19_compy_email41_paper.png) or 'New Paper' (inkjet sheet on Lappy 486, from 14_lappy_email174_newpaper.png)
+    feeding down from the top of the monitor!
     """
-    cx = width * 0.5
-    base_y = height
+    if not paper_state or paper_state.get("progress", 0.0) <= 0.01:
+        return
+
+    prog = min(1.0, paper_state.get("progress", 0.0))
+    text = paper_state.get("text", ">>The End<<")
+    subtext = paper_state.get("subtext", "Click here to e-mail strong bad: strongbad@homestarrunner.com")
+    model = theme.get("model_style", "compy386")
+
+    paper_max_h = height * 0.215
+    ph = paper_max_h * prog
+    px = width * 0.038
+    pw = width * 0.924
+    py = 0.0
+
+    cr.save()
+
+    if model == "lappy486":
+        # NEW PAPER (from 14_lappy_email174_newpaper.png)
+        # Drop shadow onto monitor
+        cr.rectangle(px + 4, py, pw, ph + 5)
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.35)
+        cr.fill()
+
+        # Sleek white/silver paper body
+        np_grad = cairo.LinearGradient(px, py, px + pw, py + ph)
+        np_grad.add_color_stop_rgb(0.0, 0.95, 0.96, 0.95)
+        np_grad.add_color_stop_rgb(0.75, 0.91, 0.92, 0.91)
+        np_grad.add_color_stop_rgb(1.0, 0.83, 0.84, 0.83)
+        cr.rectangle(px, py, pw, ph)
+        cr.set_source(np_grad)
+        cr.fill_preserve()
+        cr.set_source_rgb(0.60, 0.62, 0.60)
+        cr.set_line_width(1.8)
+        cr.stroke()
+
+        if prog > 0.45:
+            # Left 3D stack of '@' paper icon
+            icon_x = px + pw * 0.03
+            icon_y = py + ph * 0.18
+            icon_w = pw * 0.085
+            icon_h = ph * 0.65
+            cr.move_to(icon_x + 8, icon_y)
+            cr.line_to(icon_x + icon_w, icon_y + 4)
+            cr.line_to(icon_x + icon_w - 6, icon_y + icon_h)
+            cr.line_to(icon_x, icon_y + icon_h - 4)
+            cr.close_path()
+            cr.set_source_rgb(0.86, 0.84, 0.75)
+            cr.fill_preserve()
+            cr.set_source_rgb(0.65, 0.63, 0.55)
+            cr.set_line_width(1.2)
+            cr.stroke()
+
+            cr.select_font_face("Sans", cairo.FONT_SLANT_ITALIC, cairo.FONT_WEIGHT_BOLD)
+            cr.set_font_size(max(12.0, icon_h * 0.42))
+            cr.set_source_rgb(0.25, 0.25, 0.25)
+            cr.move_to(icon_x + icon_w * 0.28, icon_y + icon_h * 0.55)
+            cr.show_text("@")
+
+            # Right Strong Bad seal envelope icon
+            seal_cx = px + pw * 0.91
+            seal_cy = py + ph * 0.42
+            seal_r = min(pw * 0.042, ph * 0.34)
+            cr.arc(seal_cx, seal_cy, seal_r, 0, 2 * math.pi)
+            cr.set_source_rgb(0.68, 0.16, 0.16)
+            cr.fill()
+            # Tiny silver V & blue shield inside seal
+            cr.move_to(seal_cx, seal_cy + seal_r * 0.4)
+            cr.line_to(seal_cx - seal_r * 0.6, seal_cy - seal_r * 0.4)
+            cr.line_to(seal_cx + seal_r * 0.6, seal_cy - seal_r * 0.4)
+            cr.close_path()
+            cr.set_source_rgb(0.55, 0.78, 0.85)
+            cr.fill()
+
+            # Center 'the end' text in dark teal dot-matrix style
+            cr.select_font_face("Monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+            f_sz = max(20.0, ph * 0.38)
+            cr.set_font_size(f_sz)
+            lbl = "the end"
+            ext = cr.text_extents(lbl)
+            cr.set_source_rgb(0.26, 0.38, 0.36)
+            cr.move_to(px + (pw - ext.width) * 0.5, py + ph * 0.60)
+            cr.show_text(lbl)
+
+    else:
+        # CLASSIC THE PAPER (Tractor-feed continuous form dot-matrix paper from 16_tandy_email1_paper.png & 19_compy_email41_paper.png)
+        skew = pw * 0.012
+        # Drop shadow onto monitor bezel
+        cr.move_to(px + skew, py)
+        cr.line_to(px + pw + skew, py)
+        cr.line_to(px + pw, py + ph + 5)
+        cr.line_to(px, py + ph + 5)
+        cr.close_path()
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.35)
+        cr.fill()
+
+        # Main tractor-feed paper sheet (#dce2da with subtle horizontal pale-white bands)
+        cr.move_to(px + skew, py)
+        cr.line_to(px + pw + skew, py)
+        cr.line_to(px + pw, py + ph)
+        cr.line_to(px, py + ph)
+        cr.close_path()
+        cr.set_source_rgb(0.85, 0.88, 0.84)  # #d9e0d6
+        cr.fill_preserve()
+
+        cr.save()
+        cr.clip()
+
+        # Horizontal green-bar computer paper stripes
+        stripe_h = paper_max_h * 0.24
+        for idx in range(4):
+            if idx % 2 == 1:
+                sy_band = py + idx * stripe_h
+                cr.rectangle(px - 10, sy_band, pw + 30, stripe_h)
+                cr.set_source_rgb(0.92, 0.94, 0.92)  # #ebf0eb
+                cr.fill()
+
+        # Left and right vertical dashed perforation lines
+        perf_margin = pw * 0.055
+        cr.set_source_rgb(0.55, 0.58, 0.55)
+        cr.set_line_width(1.6)
+        cr.set_dash([5.0, 5.0])
+        for side_x in (px + perf_margin, px + pw - perf_margin):
+            cr.move_to(side_x + skew, py)
+            cr.line_to(side_x, py + ph)
+        cr.stroke()
+        cr.set_dash([])
+
+        # 3 Tractor-feed sprocket holes on left and right margins
+        hole_r = min(8.5, paper_max_h * 0.075)
+        for row_idx in range(3):
+            hy = py + (row_idx + 0.5) * (paper_max_h / 3.0)
+            if hy - hole_r > py + ph:
+                continue
+            row_skew = skew * (1.0 - hy / max(1.0, paper_max_h))
+            for hx in (px + perf_margin * 0.48 + row_skew, px + pw - perf_margin * 0.48 + row_skew):
+                # Dark hole interior
+                cr.arc(hx, hy, hole_r, 0, 2 * math.pi)
+                cr.set_source_rgb(0.18, 0.22, 0.20)
+                cr.fill()
+                # Light paper thickness crescent on right side of hole
+                cr.arc(hx + 2.0, hy, hole_r * 0.85, -math.pi * 0.45, math.pi * 0.45)
+                cr.set_source_rgb(0.75, 0.78, 0.75)
+                cr.set_line_width(2.2)
+                cr.stroke()
+
+        # Dot-matrix text across center of The Paper ('>>The End<<')
+        if prog > 0.35:
+            cr.select_font_face("Monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+            f_sz = max(22.0, paper_max_h * 0.30)
+            cr.set_font_size(f_sz)
+            ext = cr.text_extents(text)
+            tx = px + (pw - ext.width) * 0.5
+            ty = py + ph * 0.58
+            cr.set_source_rgb(0.38, 0.40, 0.38)
+            cr.move_to(tx, ty)
+            cr.show_text(text)
+
+            if subtext and prog > 0.75:
+                sub_sz = max(10.0, paper_max_h * 0.11)
+                cr.set_font_size(sub_sz)
+                sext = cr.text_extents(subtext)
+                cr.set_source_rgb(0.45, 0.48, 0.45)
+                cr.move_to(px + (pw - sext.width) * 0.5, py + ph * 0.86)
+                cr.show_text(subtext)
+
+        cr.restore()
+
+    cr.restore()
+
+
+# =====================================================================
+# STRONG BAD FOREGROUND (Video-Faithful Over-The-Shoulder Head Dome)
+# =====================================================================
+def draw_strong_bad_foreground(cr, width, height, anim_state, opacity=1.0, theme=None, scale=1.0):
+    """
+    Draw Strong Bad's head in the lower-right foreground, tucked farther down and right
+    so it preserves the cartoon over-the-shoulder look without obscuring the terminal window:
+    - Positioned in the bottom-right corner (`cx = 0.885W`, `cy = 1.055 * scene_h`)
+    - Features the authentic two-tone cartoon shading:
+      - Main inner crimson dome (#6b0a0a on Compy/Lappy, #5e0508 on Tandy)
+      - Darker outer crimson crescent rim shading (#4f0505 on Compy/Lappy, #450305 on Tandy)
+      - Clean bold black cartoon outline (#0a0000)
+    - Adjustable via `scale` in Settings (default 1.0) and smoothly supports peek translucency.
+    """
+    if opacity <= 0.02 or scale <= 0.05:
+        return
+
+    footer_h = 22
+    scene_h = max(280, height - footer_h)
+
     head_bob = anim_state.get("head_bob", 0.0)
     head_yaw = anim_state.get("head_yaw", 0.0)
     left_punch = anim_state.get("left_punch", 0.0)
     right_punch = anim_state.get("right_punch", 0.0)
 
-    # Scale relative to window size so Strong Bad sits naturally in front of the screen
-    sb_scale = min(width / 900.0, height / 680.0)
-    sb_scale = max(0.68, min(1.30, sb_scale))
+    # Subtle typing vibration from key punches
+    punch_bob = (left_punch + right_punch) * 0.18
 
-    # Keyboard base resting on the desk in front of Strong Bad
-    kb_w = 340 * sb_scale
-    kb_h = 34 * sb_scale
-    kb_x = cx - kb_w / 2.0
-    kb_y = base_y - 165 * sb_scale
+    # Tucked farther down and to the right so the terminal text area remains clear and unobstructed:
+    rx = width * 0.175 * scale
+    ry = scene_h * 0.245 * scale
+    cx = width * 0.885 + head_yaw * 5.0
+    cy = scene_h * 1.055 - head_bob * 0.8 - punch_bob
+
+    model = theme.get("model_style", "compy386") if theme else "compy386"
+    if model == "tandy400":
+        main_rgb = (0.37, 0.02, 0.03)   # #5e0508
+        shade_rgb = (0.27, 0.01, 0.02)  # #450305
+    else:
+        main_rgb = (0.42, 0.04, 0.04)   # #6b0a0a
+        shade_rgb = (0.31, 0.02, 0.02)  # #4f0505
 
     cr.save()
-    # Slight perspective trapezoid for retro mechanical keyboard
-    cr.move_to(kb_x + 18, kb_y)
-    cr.line_to(kb_x + kb_w - 18, kb_y)
-    cr.line_to(kb_x + kb_w, kb_y + kb_h)
-    cr.line_to(kb_x, kb_y + kb_h)
-    cr.close_path()
-    cr.set_source_rgb(0.80, 0.77, 0.68)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.15, 0.14, 0.12)
-    cr.set_line_width(3.0)
-    cr.stroke()
+    # Clip above the bottom Homestar Runner nav bar strip
+    cr.rectangle(0, 0, width, scene_h)
+    cr.clip()
 
-    # Keycap rows on keyboard
-    cr.set_source_rgb(0.28, 0.27, 0.24)
-    for row in range(3):
-        ry = kb_y + 5 + row * (8 * sb_scale)
-        for col in range(14):
-            kx = kb_x + 22 + col * ((kb_w - 44) / 14.0)
-            cr.rectangle(kx, ry, 14 * sb_scale, 5 * sb_scale)
-    cr.fill()
+    if opacity < 0.98:
+        cr.push_group()
+
+    # 1. Outer Head Dome Path (tilted slightly right, matching the cartoon)
+    cr.save()
+    cr.translate(cx, cy)
+    cr.rotate(0.06)
+    cr.scale(rx, ry)
+    cr.arc(0, 0, 1.0, 0, 2 * math.pi)
     cr.restore()
 
-    # Left and Right Boxing Gloves positioned over the keyboard
-    left_glove_x = cx - 140 * sb_scale + head_yaw * 4.0
-    right_glove_x = cx + 140 * sb_scale + head_yaw * 4.0
-    glove_y = kb_y + 12 * sb_scale
-
-    # Draw Strong Bad's bare arms curving from his shoulders out to the boxing gloves
-    cr.save()
-    arm_skin = cairo.LinearGradient(0, base_y - 150 * sb_scale, 0, base_y)
-    arm_skin.add_color_stop_rgb(0.0, 0.95, 0.74, 0.60)
-    arm_skin.add_color_stop_rgb(1.0, 0.82, 0.60, 0.46)
-
-    # Left arm
-    cr.move_to(cx - 88 * sb_scale, base_y - 38 * sb_scale)
-    cr.curve_to(
-        cx - 175 * sb_scale, base_y - 55 * sb_scale,
-        left_glove_x - 35 * sb_scale, glove_y + 55 * sb_scale,
-        left_glove_x, glove_y + 22 * sb_scale - left_punch,
-    )
-    cr.set_source(arm_skin)
-    cr.set_line_cap(cairo.LINE_CAP_ROUND)
-    cr.set_line_width(40 * sb_scale)
-    cr.stroke_preserve()
-    cr.set_source_rgb(0.08, 0.08, 0.08)
-    cr.set_line_width(46 * sb_scale)
-    cr.stroke()
-    # Re-fill inner skin tone over outline
-    cr.move_to(cx - 88 * sb_scale, base_y - 38 * sb_scale)
-    cr.curve_to(
-        cx - 175 * sb_scale, base_y - 55 * sb_scale,
-        left_glove_x - 35 * sb_scale, glove_y + 55 * sb_scale,
-        left_glove_x, glove_y + 22 * sb_scale - left_punch,
-    )
-    cr.set_source(arm_skin)
-    cr.set_line_width(38 * sb_scale)
-    cr.stroke()
-
-    # Right arm
-    cr.move_to(cx + 88 * sb_scale, base_y - 38 * sb_scale)
-    cr.curve_to(
-        cx + 175 * sb_scale, base_y - 55 * sb_scale,
-        right_glove_x + 35 * sb_scale, glove_y + 55 * sb_scale,
-        right_glove_x, glove_y + 22 * sb_scale - right_punch,
-    )
-    cr.set_source_rgb(0.08, 0.08, 0.08)
-    cr.set_line_width(46 * sb_scale)
-    cr.stroke_preserve()
-    cr.set_source(arm_skin)
-    cr.set_line_width(38 * sb_scale)
-    cr.stroke()
-    cr.restore()
-
-    # Draw the two boxing gloves
-    _draw_boxing_glove(cr, left_glove_x, glove_y, sb_scale * 0.92, "left", left_punch, -0.22)
-    _draw_boxing_glove(cr, right_glove_x, glove_y, sb_scale * 0.92, "right", right_punch, 0.22)
-
-    # Strong Bad's torso / bare back & shoulders at bottom center
-    cr.save()
-    torso_y = base_y + 10 * sb_scale
-    cr.move_to(cx - 135 * sb_scale, torso_y)
-    cr.curve_to(
-        cx - 125 * sb_scale, base_y - 82 * sb_scale,
-        cx + 125 * sb_scale, base_y - 82 * sb_scale,
-        cx + 135 * sb_scale, torso_y,
-    )
-    cr.close_path()
-    cr.set_source(arm_skin)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.06, 0.06, 0.06)
-    cr.set_line_width(4.0)
-    cr.stroke()
-    cr.restore()
-
-    # Back of Strong Bad's Iconic Luchador Mask Head
-    # In Homestar Runner sbemail cartoons:
-    # - Upper ~55% of the back of his head is black (#141418 with subtle top highlight)
-    # - Lower ~45% is crimson-red (#d91e18) wrapping around his jaw/cheeks
-    # - Separated by a clean, slightly curved horizontal seam
-    # - Subtle sky-blue luchador mask accent/crest (#38b0ff) peeks at upper crown/temples
-    # - Bold black cartoon outline, sitting cleanly on shoulders (no shoelace ties)
-    head_x = cx + head_yaw * 8.0
-    head_y = base_y - 115 * sb_scale - head_bob
-    head_rx = 88 * sb_scale
-    head_ry = 82 * sb_scale
-
-    cr.save()
-    cr.translate(head_x, head_y)
-
-    # Drop shadow of head onto shoulders/desk
-    cr.save()
-    cr.scale(1.05, 0.92)
-    cr.arc(0, 12, head_rx, 0, 2 * math.pi)
-    cr.set_source_rgba(0.0, 0.0, 0.0, 0.35)
-    cr.fill()
-    cr.restore()
-
-    # Head oval path definition
-    cr.save()
-    cr.scale(1.06, 0.96)
-    cr.arc(0, 0, head_rx, 0, 2 * math.pi)
-    cr.restore()
-
-    # Lower ~45% crimson-red base fill
-    red_grad = cairo.RadialGradient(-24 * sb_scale, 20 * sb_scale, 10, 0, 10, head_rx * 1.1)
-    red_grad.add_color_stop_rgb(0.0, 0.94, 0.18, 0.15)
-    red_grad.add_color_stop_rgb(0.65, 0.80, 0.10, 0.10)
-    red_grad.add_color_stop_rgb(1.0, 0.52, 0.04, 0.04)
-    cr.set_source(red_grad)
+    # Fill entire dome with the darker outer rim shade first
+    cr.set_source_rgb(*shade_rgb)
     cr.fill_preserve()
 
-    # Clip inside head boundary to render upper black dome and sky-blue accents
+    # 2. Inner Lighter Crimson Dome (shifted slightly down-left to leave the darker crescent rim on top-right)
     cr.save()
     cr.clip_preserve()
+    cr.save()
+    cr.translate(cx - rx * 0.065, cy + ry * 0.045)
+    cr.rotate(0.06)
+    cr.scale(rx * 0.955, ry * 0.945)
+    cr.arc(0, 0, 1.0, 0, 2 * math.pi)
+    cr.restore()
+    cr.set_source_rgb(*main_rgb)
+    cr.fill()
+    cr.restore()
 
-    # Upper ~55% dome: Black luchador mask (#141418)
-    # Clean, slightly curved horizontal seam across the middle of the back of his head
-    seam_y = head_ry * 0.05
-    cr.move_to(-head_rx * 1.2, -head_ry * 1.2)
-    cr.line_to(head_rx * 1.2, -head_ry * 1.2)
-    cr.line_to(head_rx * 1.2, seam_y)
-    cr.curve_to(
-        head_rx * 0.45, seam_y + 12 * sb_scale,
-        -head_rx * 0.45, seam_y + 12 * sb_scale,
-        -head_rx * 1.2, seam_y,
-    )
+    # 3. Bold Dark Cartoon Outline around Strong Bad's Head Dome
+    cr.set_source_rgb(0.08, 0.01, 0.01)
+    cr.set_line_width(3.8)
+    cr.stroke()
+
+    if opacity < 0.98:
+        cr.pop_group_to_source()
+        cr.paint_with_alpha(opacity)
+
+    cr.restore()
+
+
+def draw_resize_grip(cr, comp_rect, width, height, show_backdrop=False):
+    """
+    Draw a single, clean corner resize hook (L-bracket + 3 diagonal grip ridges `///`)
+    flush in the bottom-right corner of the window.
+    """
+    gx = width - 2
+    gy = height - 2
+
+    cr.save()
+    # Solid dark corner backing tab flush with the bottom-right corner
+    cr.move_to(gx - 24, gy)
+    cr.line_to(gx, gy)
+    cr.line_to(gx, gy - 24)
     cr.close_path()
-    black_grad = cairo.RadialGradient(-20 * sb_scale, -35 * sb_scale, 8, 0, -20 * sb_scale, head_rx * 1.0)
-    black_grad.add_color_stop_rgb(0.0, 0.22, 0.22, 0.26)
-    black_grad.add_color_stop_rgb(0.5, 0.12, 0.12, 0.15)
-    black_grad.add_color_stop_rgb(1.0, 0.06, 0.06, 0.08)
-    cr.set_source(black_grad)
+    cr.set_source_rgba(0.08, 0.08, 0.08, 0.92)
     cr.fill()
 
-    # Horizontal mask seam line between black top and red bottom
-    cr.move_to(-head_rx * 1.1, seam_y)
-    cr.curve_to(
-        -head_rx * 0.45, seam_y + 12 * sb_scale,
-        head_rx * 0.45, seam_y + 12 * sb_scale,
-        head_rx * 1.1, seam_y,
-    )
-    cr.set_source_rgb(0.06, 0.06, 0.08)
-    cr.set_line_width(3.2)
-    cr.stroke()
-
-    # Subtle sky-blue luchador mask crest accents at upper temples/crown
-    # Left blue temple accent
-    cr.move_to(-head_rx * 0.95, -head_ry * 0.22)
-    cr.curve_to(
-        -head_rx * 0.58, -head_ry * 0.38,
-        -head_rx * 0.54, -head_ry * 0.05,
-        -head_rx * 0.92, seam_y,
-    )
-    cr.close_path()
-    cr.set_source_rgb(0.24, 0.72, 1.0)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.05, 0.05, 0.05)
-    cr.set_line_width(2.5)
-    cr.stroke()
-
-    # Right blue temple accent
-    cr.move_to(head_rx * 0.95, -head_ry * 0.22)
-    cr.curve_to(
-        head_rx * 0.58, -head_ry * 0.38,
-        head_rx * 0.54, -head_ry * 0.05,
-        head_rx * 0.92, seam_y,
-    )
-    cr.close_path()
-    cr.set_source_rgb(0.24, 0.72, 1.0)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.05, 0.05, 0.05)
-    cr.set_line_width(2.5)
-    cr.stroke()
-
-    # Small blue diamond / chevron crest peak at the top crown center
-    cr.move_to(0, -head_ry * 0.88)
-    cr.line_to(12 * sb_scale, -head_ry * 0.68)
-    cr.line_to(0, -head_ry * 0.48)
-    cr.line_to(-12 * sb_scale, -head_ry * 0.68)
-    cr.close_path()
-    cr.set_source_rgb(0.24, 0.72, 1.0)
-    cr.fill_preserve()
-    cr.set_source_rgb(0.05, 0.05, 0.05)
+    # Crisp bright outer L-hook bracket right in the corner
+    cr.move_to(gx - 18, gy - 1)
+    cr.line_to(gx - 1, gy - 1)
+    cr.line_to(gx - 1, gy - 18)
+    cr.set_source_rgba(0.95, 0.92, 0.78, 0.95)
     cr.set_line_width(2.0)
     cr.stroke()
 
-    cr.restore()  # Remove head clip
+    # 3 diagonal grip ridges (`///`) inside the corner hook
+    for offset in (5, 10, 15):
+        cr.move_to(gx - offset - 2, gy - 3)
+        cr.line_to(gx - 3, gy - offset - 2)
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.95)
+        cr.set_line_width(2.2)
+        cr.stroke()
 
-    # Bold cartoon outline around Strong Bad's head
-    cr.set_source_rgb(0.05, 0.05, 0.05)
-    cr.set_line_width(4.5)
-    cr.stroke()
+        cr.move_to(gx - offset - 3, gy - 3)
+        cr.line_to(gx - 3, gy - offset - 3)
+        cr.set_source_rgba(0.92, 0.90, 0.80, 0.95)
+        cr.set_line_width(1.4)
+        cr.stroke()
 
     cr.restore()

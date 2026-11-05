@@ -1,0 +1,25 @@
+#!/usr/bin/env sh
+# Tandy 400 explosion crash from sbemail #33 (gimmicks)
+
+if [ -n "${STRONG_TERM_EVENT_FILE:-}" ]; then
+    printf "ASPLODE:64K RAM SYSTEM MALFUNCTION\n" >> "$STRONG_TERM_EVENT_FILE" 2>/dev/null
+else
+    for p in paplay pw-play "aplay -q" "play -q"; do
+        cmd=$(echo "$p" | awk '{print $1}')
+        if command -v "$cmd" >/dev/null 2>&1; then
+            for s in "$(dirname "$0")/../../resources/sounds/tandy-400/tandy_explosion_crash.wav" \
+                     "/usr/share/strong-term/resources/sounds/tandy-400/tandy_explosion_crash.wav"; do
+                if [ -f "$s" ]; then
+                    $p "$s" >/dev/null 2>&1 &
+                    break 2
+                fi
+            done
+        fi
+    done
+    printf "\a"
+fi
+
+printf "\033[1;32m\n"
+printf "  ***             YOUR HEAD A SPLODE!                        ***\n"
+printf "  Strong Bad: 'My computer just a sploded!'\n"
+printf "\033[0m\n"

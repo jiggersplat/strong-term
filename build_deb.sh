@@ -23,12 +23,19 @@ mkdir -p \
 cp "${SCRIPT_DIR}/src/strong_term.py" "${BUILD_ROOT}/usr/share/strong-term/"
 cp "${SCRIPT_DIR}/src/renderer.py" "${BUILD_ROOT}/usr/share/strong-term/"
 cp "${SCRIPT_DIR}/src/themes.py" "${BUILD_ROOT}/usr/share/strong-term/"
+cp "${SCRIPT_DIR}/src/audio.py" "${BUILD_ROOT}/usr/share/strong-term/"
 cp "${SCRIPT_DIR}/src/sb_helpers.sh" "${BUILD_ROOT}/usr/share/strong-term/"
 chmod 0755 "${BUILD_ROOT}/usr/share/strong-term/strong_term.py"
 
 mkdir -p "${BUILD_ROOT}/usr/share/strong-term/commands"
 cp -r "${SCRIPT_DIR}/src/commands/"* "${BUILD_ROOT}/usr/share/strong-term/commands/"
 chmod 0755 "${BUILD_ROOT}/usr/share/strong-term/commands/"*
+
+# Copy sound and graphic assets into package
+if [ -d "${SCRIPT_DIR}/resources" ]; then
+    mkdir -p "${BUILD_ROOT}/usr/share/strong-term/resources"
+    cp -r "${SCRIPT_DIR}/resources/"* "${BUILD_ROOT}/usr/share/strong-term/resources/"
+fi
 
 # Create /usr/bin/strong-term launcher using system Python3 (for PyGObject/APT packages)
 cat << 'EOF' > "${BUILD_ROOT}/usr/bin/strong-term"
@@ -49,6 +56,7 @@ Section: x11
 Priority: optional
 Architecture: ${ARCH}
 Depends: python3, python3-gi, python3-gi-cairo, python3-cairo, gir1.2-gtk-3.0, gir1.2-vte-2.91
+Recommends: pulseaudio-utils | pipewire-bin | alsa-utils | sox
 Maintainer: Strong Bad <strongbad@homestarrunner.local>
 Homepage: https://homestarrunner.com
 Description: Strong Bad Email Linux Terminal Emulator

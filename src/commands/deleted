@@ -1,2 +1,10 @@
 #!/usr/bin/env sh
-printf "\033[1;31m\n  [ D E L E T E D ! ] -- BALETED! DELORTED! DELTEATED!\033[0m\n\n"
+# Trigger Strong Bad's DELETED!! / BALEETED! CRT flash and voice clip
+
+if [ -n "${STRONG_TERM_EVENT_FILE:-}" ]; then
+    printf "DELETED:${1:-}\n" >> "$STRONG_TERM_EVENT_FILE" 2>/dev/null
+else
+    printf "\a"
+fi
+
+printf "\033[1;31m  [ D E L E T E D ! ] -- BALEETED! DELORTED! DELTEATED!\033[0m\n"

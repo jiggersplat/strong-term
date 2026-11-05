@@ -1,47 +1,45 @@
 # Strong Bad Email shell helpers injected when running inside StrongTerm
 
 # If invoked via bash --rcfile, ensure system and user bashrc are sourced first
+# so the user gets their real, standard Linux terminal prompt (PS1) and aliases.
 if [ -n "$BASH_VERSION" ]; then
     [ -f /etc/bash.bashrc ] && . /etc/bash.bashrc
     [ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
 fi
 
 # Ensure commands directory is on PATH
-_SB_CMD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/commands"
-if [ -d "$_SB_CMD_DIR" ]; then
+_STRONG_TERM_CMD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/commands"
+if [ -d "$_STRONG_TERM_CMD_DIR" ]; then
     case ":$PATH:" in
-        *":$_SB_CMD_DIR:"*) ;;
-        *) export PATH="$_SB_CMD_DIR:$PATH" ;;
+        *":$_STRONG_TERM_CMD_DIR:"*) ;;
+        *) export PATH="$_STRONG_TERM_CMD_DIR:$PATH" ;;
     esac
 fi
-unset _SB_CMD_DIR
 
-sbemail() {
-    printf "\033[1;32m================================================\033[0m\n"
-    printf "\033[1;33m  [ SBEMAIL: HOW DO YOU TYPE WITH BOXING GLOVES? ]\033[0m\n"
-    printf "\033[1;32m================================================\033[0m\n"
-    printf "Dear Strong Bad,\nHow do you type with boxing gloves on?\nYour pal,\nSome Guy\n\n"
-    printf "STRONG BAD: Look, I told you a million times! These are my hands!\n"
-    printf "Wait... DELETED! BALETED! DELTEATED!\n"
-    printf "\033[1;32m================================================\033[0m\n"
+# Preserve the user's real terminal prompt (PS1) by default!
+# Save the real PS1 so the user can switch back if they ever try `prompt_sb`.
+_STRONG_TERM_REAL_PS1="$PS1"
+
+prompt_real() {
+    export PS1="$_STRONG_TERM_REAL_PS1"
 }
 
-trogdor() {
-    printf "\033[1;32m"
-    printf "                  ___\n"
-    printf "               .-'   \`'.\n"
-    printf "              /         \\\n"
-    printf "              |         ;\n"
-    printf "              |         |           ___.--,\n"
-    printf "     _.._     |0) ~ (0) |    _.---'\`__.-( (_.\n"
-    printf "  __.--'\`_.. '.__.\\    '--. \\_.-' ,.--'\`     \`\"\"\`\n"
-    printf " ( ,.--'\`   ',__ /./;   ;, '.__.'\`    __\n"
-    printf " _\`) )  .---.__.' / |   |\\   \\__..--\"\"  \"\"\"--.,_\n"
-    printf "\`---' .'.''-._.-'\`_./  /\\ '.  \\ _.-~~~\`\`\`\`~~~-._\`-.__.'\n"
-    printf "  T R O G D O R   T H E   B U R N I N A T O R !\n"
-    printf "  Burninating the countryside! Burninating the peasants!\033[0m\n"
+# Optional helper if the user ever wants the cartoon's minimal `a> ` or `] ` prompt
+prompt_sb() {
+    if [ "${STRONG_TERM_COMPUTER:-compy386}" = "lappy486" ]; then
+        PS1='\[\e]0;\w\a\]\[\e[1;37m\]] \[\e[0m\]'
+    elif [ "${STRONG_TERM_COMPUTER:-compy386}" = "tandy400" ]; then
+        PS1='\[\e]0;\w\a\]\[\e[1;32m\]a> \[\e[0m\]'
+    else
+        PS1='\[\e]0;\w\a\]\[\e[1;37m\]a> \[\e[0m\]'
+    fi
 }
 
-deleted() {
-    printf "\033[1;31m\n  [ D E L E T E D ! ] -- BALETED! DELORTED! DELTEATED!\033[0m\n\n"
+# Easter egg wrapper for 'rm' in interactive bash sessions
+rm() {
+    if [ -x "$_STRONG_TERM_CMD_DIR/rm" ]; then
+        "$_STRONG_TERM_CMD_DIR/rm" "$@"
+    else
+        command rm "$@"
+    fi
 }

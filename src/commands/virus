@@ -1,0 +1,27 @@
+#!/usr/bin/env sh
+# Virus easter egg from sbemail #118 (11_compy_email118_virus.png)
+
+if [ -n "${STRONG_TERM_EVENT_FILE:-}" ]; then
+    printf "VIRUS\n" >> "$STRONG_TERM_EVENT_FILE" 2>/dev/null
+else
+    for p in paplay pw-play "aplay -q" "play -q"; do
+        cmd=$(echo "$p" | awk '{print $1}')
+        if command -v "$cmd" >/dev/null 2>&1; then
+            for s in "$(dirname "$0")/../../resources/sounds/compy-386/compy_flagrant_error.wav" \
+                     "/usr/share/strong-term/resources/sounds/compy-386/compy_flagrant_error.wav"; do
+                if [ -f "$s" ]; then
+                    $p "$s" >/dev/null 2>&1 &
+                    break 2
+                fi
+            done
+        fi
+    done
+    printf "\a"
+fi
+
+printf "\033[1;37;44m\n"
+printf "                 FLAGRANT SYSTEM ERROR                          \n"
+printf "                                                                \n"
+printf "                     Computer over.                             \n"
+printf "                   Virus = Very Yes.                            \n"
+printf "\033[0m\n\n"

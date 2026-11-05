@@ -1,34 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <!-- CRT Monitor Bezel -->
-  <rect x="10" y="8" width="108" height="78" rx="10" fill="#d9d1ba" stroke="#3a362e" stroke-width="4"/>
-  <rect x="20" y="18" width="88" height="56" rx="6" fill="#050a05" stroke="#22201b" stroke-width="3"/>
+  <rect x="10" y="8" width="108" height="78" rx="10" fill="#ded9c4" stroke="#2f2c24" stroke-width="4"/>
+  <rect x="20" y="18" width="88" height="56" rx="6" fill="#000000" stroke="#1f1e1a" stroke-width="3"/>
   <!-- CRT Phosphor Text -->
-  <text x="26" y="34" font-family="monospace" font-size="10" font-weight="bold" fill="#33ff33">&gt; sbemail</text>
-  <rect x="26" y="40" width="52" height="4" fill="#33ff33" opacity="0.8"/>
-  <rect x="26" y="48" width="38" height="4" fill="#33ff33" opacity="0.6"/>
-  <!-- Boxing Gloves -->
-  <circle cx="30" cy="92" r="15" fill="#e01b1b" stroke="#111" stroke-width="3.5"/>
-  <circle cx="98" cy="92" r="15" fill="#e01b1b" stroke="#111" stroke-width="3.5"/>
-  <!-- Back of Strong Bad's Luchador Mask Head -->
-  <!-- Clip path for head oval -->
-  <defs>
-    <clipPath id="headClip">
-      <ellipse cx="64" cy="95" rx="28" ry="25"/>
-    </clipPath>
-  </defs>
-  <!-- Base head outline & red lower half -->
-  <ellipse cx="64" cy="95" rx="28" ry="25" fill="#d81919" stroke="#111" stroke-width="4"/>
-  <!-- Clipped upper black dome & sky-blue accents -->
-  <g clip-path="url(#headClip)">
-    <!-- Black upper 55% dome -->
-    <path d="M30 65 L98 65 L98 94 Q64 100 30 94 Z" fill="#141418"/>
-    <path d="M30 94 Q64 100 98 94" stroke="#111" stroke-width="2" fill="none"/>
-    <!-- Sky-blue luchador crest accents -->
-    <path d="M36 84 Q48 82 46 94 L35 94 Z" fill="#38b0ff" stroke="#111" stroke-width="1.5"/>
-    <path d="M92 84 Q80 82 82 94 L93 94 Z" fill="#38b0ff" stroke="#111" stroke-width="1.5"/>
-    <polygon points="64,74 68,80 64,86 60,80" fill="#38b0ff" stroke="#111" stroke-width="1.2"/>
-  </g>
-  <!-- Re-stroke head boundary -->
-  <ellipse cx="64" cy="95" rx="28" ry="25" fill="none" stroke="#111" stroke-width="4"/>
+  <text x="26" y="34" font-family="monospace" font-size="9" font-weight="bold" fill="#ffffff">a&gt; check_email</text>
+  <rect x="26" y="40" width="52" height="3" fill="#ffffff" opacity="0.8"/>
+  <rect x="26" y="47" width="38" height="3" fill="#ffffff" opacity="0.6"/>
+  <!-- CRT Glass Top-Left Glare Arc -->
+  <path d="M22 20 L44 20 Q32 32 22 42 Z" fill="#ffffff" opacity="0.22"/>
+  <!-- Bare Arms reaching to Boxing Gloves (#fdd8d0) -->
+  <path d="M50 110 Q32 108 26 98" stroke="#111" stroke-width="8" stroke-linecap="round" fill="none"/>
+  <path d="M50 110 Q32 108 26 98" stroke="#fdd8d0" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <path d="M78 110 Q96 108 102 98" stroke="#111" stroke-width="8" stroke-linecap="round" fill="none"/>
+  <path d="M78 110 Q96 108 102 98" stroke="#fdd8d0" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <!-- Bare Shoulders -->
+  <path d="M42 124 Q64 104 86 124 Z" fill="#fdd8d0" stroke="#111" stroke-width="3"/>
+  <!-- Boxing Gloves (Red with White Cuffs) poised at keyboard -->
+  <!-- Left Glove -->
+  <rect x="18" y="94" width="16" height="8" rx="2" fill="#ffffff" stroke="#111" stroke-width="2.5"/>
+  <circle cx="26" cy="88" r="13" fill="#cb0101" stroke="#111" stroke-width="3.2"/>
+  <!-- Right Glove -->
+  <rect x="94" y="94" width="16" height="8" rx="2" fill="#ffffff" stroke="#111" stroke-width="2.5"/>
+  <circle cx="102" cy="88" r="13" fill="#cb0101" stroke="#111" stroke-width="3.2"/>
+  <!-- Strong Bad's Head (Solid Flat Dark Maroon Dome #760000) -->
+  <ellipse cx="64" cy="94" rx="28" ry="25" fill="#760000" stroke="#111" stroke-width="4"/>
 </svg>

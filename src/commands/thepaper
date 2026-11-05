@@ -1,0 +1,31 @@
+#!/usr/bin/env sh
+# The Paper (or Lappy 486 New Paper) printer drop-down with authentic Preeeeow! / inkjet sound
+
+if [ -n "${STRONG_TERM_EVENT_FILE:-}" ]; then
+    printf "PAPER:>>The End<<:Click here to e-mail strong bad: strongbad@homestarrunner.com\n" >> "$STRONG_TERM_EVENT_FILE" 2>/dev/null
+else
+    for p in paplay pw-play "aplay -q" "play -q"; do
+        cmd=$(echo "$p" | awk '{print $1}')
+        if command -v "$cmd" >/dev/null 2>&1; then
+            for s in "$(dirname "$0")/../../resources/sounds/common/the_paper.wav" \
+                     "/usr/share/strong-term/resources/sounds/common/the_paper.wav"; do
+                if [ -f "$s" ]; then
+                    $p "$s" >/dev/null 2>&1 &
+                    break 2
+                fi
+            done
+        fi
+    done
+fi
+
+printf "\033[1;37m"
+cat << 'EOF'
+  ____________________________________________________________________
+ | o |  :                                                      :  | o |
+ |   |  :                     >>The End<<                      :  |   |
+ | o |  :                                                      :  | o |
+ |   |  :  Click here to e-mail strong bad:                    :  |   |
+ | o |  :         strongbad@homestarrunner.com                 :  | o |
+ |___|__:______________________________________________________:__|___|
+EOF
+printf "\033[0m\n"
