@@ -57,7 +57,23 @@ sudo apt install ./strong-term_1.0.0_all.deb
 - `F6`: Toggle Strong Bad CRT screen face reflection
 - `F7`: Toggle Strong Bad Ghost / Peek mode
 - `F8`: Drop down / retract `The Paper` (or `New Paper` on Lappy 486)
+- `F9` / `Ctrl+,`: Open Settings dialog (dimensions, font size, head scale, CRT scrollbar toggle, audio volumes)
 - `F11`: Toggle maximize
 - `Ctrl+Shift+C` / `Ctrl+Insert`: Copy
 - `Ctrl+Shift+V` / `Shift+Insert`: Paste
 - `Ctrl++` / `Ctrl+-` / `Ctrl+0`: Zoom font size
+- `Ctrl + Mouse Wheel`: Zoom font size in / out
+- `Mouse Wheel / Trackpad`: Scroll through terminal scrollback history
+- `Shift+PageUp` / `Shift+PageDown`: Scroll terminal history one full page up / down
+- `Shift+Home` / `Shift+End`: Scroll to top of terminal history / jump to prompt
+- `Shift+Up` / `Shift+Down`: Scroll terminal history one line up / down
+
+## CLI Options
+
+- `-c, --computer {compy386,tandy400,lappy486}`: Select initial retro computer model
+- `-e, --command CMD`: Run a specific command inside the terminal
+- `-w, --working-directory DIR`: Set initial working directory
+- `--backdrop` / `--no-backdrop`: Toggle computer room wall and desk backdrop
+- `--scrollbar` / `--no-scrollbar`: Enable or disable the retro CRT scrollbar
+- `--scrollback-lines N`: Set scrollback history line limit (default: 10,000)
+- `--self-test`: Run offscreen Cairo rendering and theme verification self-test

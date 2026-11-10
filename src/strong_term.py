@@ -69,6 +69,8 @@ DEFAULT_SETTINGS = {
     "show_scanlines": True,
     "show_reflection": True,
     "show_strongbad": True,
+    "show_scrollbar": True,
+    "scrollback_lines": 10000,
     "typing_sound": True,
     "typing_volume": 0.85,
     "voice_sound": True,
@@ -228,6 +230,12 @@ class StrongTermSettingsDialog(Gtk.Dialog):
         grid.attach(self.chk_scan, 0, row, 2, 1)
         row += 1
 
+        self.chk_scrollbar = Gtk.CheckButton(label="Show CRT Scrollbar")
+        self.chk_scrollbar.set_active(parent_win.show_scrollbar)
+        self.chk_scrollbar.connect("toggled", self._on_scrollbar_toggled)
+        grid.attach(self.chk_scrollbar, 0, row, 2, 1)
+        row += 1
+
         self.connect("response", self._on_response)
         self.show_all()
 
@@ -295,6 +303,11 @@ class StrongTermSettingsDialog(Gtk.Dialog):
         self.parent_win.fg_area.queue_draw()
         self.parent_win.save_current_settings()
 
+    def _on_scrollbar_toggled(self, chk):
+        self.parent_win.show_scrollbar = chk.get_active()
+        self.parent_win._apply_scrollbar_visibility()
+        self.parent_win.save_current_settings()
+
     def _on_response(self, dialog, response_id):
         if response_id == Gtk.ResponseType.REJECT:
             # Reset to defaults
@@ -309,6 +322,9 @@ class StrongTermSettingsDialog(Gtk.Dialog):
             self.chk_bell.set_active(DEFAULT_SETTINGS["voice_sound"])
             self.chk_backdrop.set_active(DEFAULT_SETTINGS["show_backdrop"])
             self.chk_scan.set_active(DEFAULT_SETTINGS["show_scanlines"])
+            self.chk_scrollbar.set_active(DEFAULT_SETTINGS["show_scrollbar"])
+            self.parent_win.show_scrollbar = DEFAULT_SETTINGS["show_scrollbar"]
+            self.parent_win._apply_scrollbar_visibility()
             return
         self.destroy()
 
@@ -316,7 +332,15 @@ class StrongTermSettingsDialog(Gtk.Dialog):
 class StrongTermWindow(Gtk.Window):
     """Main GTK3 window faithful to the Strong Bad Email YouTube marathon."""
 
-    def __init__(self, initial_computer=None, command=None, working_dir=None, show_backdrop=None):
+    def __init__(
+        self,
+        initial_computer=None,
+        command=None,
+        working_dir=None,
+        show_backdrop=None,
+        show_scrollbar=None,
+        scrollback_lines=None,
+    ):
         super().__init__(title="StrongTerm - Strong Bad Email Terminal")
 
         self.settings = load_user_settings()
@@ -327,6 +351,14 @@ class StrongTermWindow(Gtk.Window):
         self.show_scanlines = self.settings.get("show_scanlines", True)
         self.show_reflection = self.settings.get("show_reflection", True)
         self.show_strongbad = self.settings.get("show_strongbad", True)
+        if show_scrollbar is not None:
+            self.show_scrollbar = bool(show_scrollbar)
+        else:
+            self.show_scrollbar = bool(self.settings.get("show_scrollbar", True))
+        if scrollback_lines is not None:
+            self.scrollback_lines = int(scrollback_lines)
+        else:
+            self.scrollback_lines = int(self.settings.get("scrollback_lines", 10000))
         self.sb_scale = float(self.settings.get("sb_scale", 1.0))
         self.reflection_opacity = float(self.settings.get("reflection_opacity", 0.20))
         self.sb_opacity = 1.0
@@ -428,6 +460,8 @@ class StrongTermWindow(Gtk.Window):
             "show_scanlines": self.show_scanlines,
             "show_reflection": self.show_reflection,
             "show_strongbad": self.show_strongbad,
+            "show_scrollbar": self.show_scrollbar,
+            "scrollback_lines": self.scrollback_lines,
             "typing_sound": bool(self.audio.typing_enabled) if self.audio else True,
             "typing_volume": round(float(self.audio.typing_volume), 2) if self.audio else 0.85,
             "voice_sound": bool(self.audio.voice_enabled) if self.audio else True,
@@ -471,14 +505,27 @@ class StrongTermWindow(Gtk.Window):
         self.vte_align.set_margin_end(max(16, int(self.win_width - (vx + vw))))
         self.vte_align.set_margin_bottom(max(24, int(self.win_height - (vy + vh))))
 
+        # Scrolled container providing native adjustment binding and scrolling
+        self.scrolled_window = Gtk.ScrolledWindow()
+        self.scrolled_window.set_hexpand(True)
+        self.scrolled_window.set_vexpand(True)
+        self.scrolled_window.set_shadow_type(Gtk.ShadowType.NONE)
+        v_policy = Gtk.PolicyType.AUTOMATIC if self.show_scrollbar else Gtk.PolicyType.NEVER
+        self.scrolled_window.set_policy(Gtk.PolicyType.NEVER, v_policy)
+        self.scrolled_window.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK)
+        self.scrolled_window.connect("scroll-event", self._on_vte_scroll_event)
+
         self.vte = Vte.Terminal()
-        self.vte.set_scrollback_lines(10000)
+        self.vte.set_scrollback_lines(self.scrollback_lines)
+        self.vte.set_scroll_on_keystroke(True)
+        self.vte.set_scroll_on_output(False)
         self.vte.set_audible_bell(False)
         self.vte.set_cursor_blink_mode(Vte.CursorBlinkMode.ON)
         self.vte.set_cursor_shape(Vte.CursorShape.UNDERLINE)
         self.vte.set_mouse_autohide(True)
         self.vte.set_hexpand(True)
         self.vte.set_vexpand(True)
+        self.vte.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK)
 
         self.vte.connect("child-exited", self._on_child_exited)
         self.vte.connect("key-press-event", self._on_vte_key_press)
@@ -486,19 +533,23 @@ class StrongTermWindow(Gtk.Window):
         self.vte.connect("button-press-event", self._on_vte_button_press)
         self.vte.connect("focus-in-event", self._on_focus_in)
         self.vte.connect("motion-notify-event", self._on_vte_motion)
+        self.vte.connect("scroll-event", self._on_vte_scroll_event)
         self.vte.connect("commit", self._on_vte_commit)
         self.vte.connect("bell", self._on_vte_bell)
         self.vte.connect("window-title-changed", self._on_vte_title_changed)
 
-        self.vte_align.pack_start(self.vte, True, True, 0)
+        self.scrolled_window.add(self.vte)
+        self.vte_align.pack_start(self.scrolled_window, True, True, 0)
         self.overlay.add(self.vte_align)
 
         # Foreground transparent drawing layer for CRT scanlines, face reflection, The Paper, and Strong Bad
         self.fg_area = Gtk.DrawingArea()
         self.fg_area.set_hexpand(True)
         self.fg_area.set_vexpand(True)
+        self.fg_area.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK)
         self.fg_area.connect("draw", self._on_draw_foreground)
         self.fg_area.connect("realize", self._on_fg_realize)
+        self.fg_area.connect("scroll-event", self._on_window_scroll_event)
         self.overlay.add_overlay(self.fg_area)
         self.overlay.set_overlay_pass_through(self.fg_area, True)
 
@@ -604,15 +655,23 @@ class StrongTermWindow(Gtk.Window):
             Gdk.EventMask.BUTTON_PRESS_MASK
             | Gdk.EventMask.BUTTON_RELEASE_MASK
             | Gdk.EventMask.POINTER_MOTION_MASK
+            | Gdk.EventMask.SCROLL_MASK
+            | Gdk.EventMask.SMOOTH_SCROLL_MASK
         )
         self.connect("button-press-event", self._on_window_button_press)
         self.connect("button-release-event", self._on_window_button_release)
         self.connect("motion-notify-event", self._on_window_motion)
+        self.connect("scroll-event", self._on_window_scroll_event)
 
         self._build_context_menu()
 
+    def _apply_scrollbar_visibility(self):
+        v_policy = Gtk.PolicyType.AUTOMATIC if self.show_scrollbar else Gtk.PolicyType.NEVER
+        if hasattr(self, "scrolled_window"):
+            self.scrolled_window.set_policy(Gtk.PolicyType.NEVER, v_policy)
+
     def _apply_button_css(self):
-        """Style the bottom navigation links after the classic Homestar Runner footer strip."""
+        """Style the bottom navigation links and retro CRT scrollbar."""
         css = b"""
         button.hr-nav-btn {
             background: transparent;
@@ -638,6 +697,55 @@ class StrongTermWindow(Gtk.Window):
             background: rgba(200, 30, 30, 0.85);
             color: #ffffff;
         }
+
+        /* Retro phosphor CRT scrollbar styling */
+        scrollbar {
+            background: transparent;
+            background-color: transparent;
+            background-image: none;
+            border: none;
+            -GtkScrollbar-has-backward-stepper: false;
+            -GtkScrollbar-has-forward-stepper: false;
+        }
+        scrollbar trough {
+            background-color: rgba(0, 0, 0, 0.25);
+            border: none;
+            border-radius: 4px;
+        }
+        scrollbar slider {
+            background-color: rgba(140, 140, 140, 0.45);
+            border-radius: 4px;
+            min-width: 8px;
+            min-height: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+        scrollbar slider:hover {
+            background-color: rgba(220, 220, 220, 0.75);
+        }
+        scrollbar slider:active {
+            background-color: rgba(255, 255, 255, 0.95);
+        }
+        .compy386 scrollbar slider {
+            background-color: rgba(51, 255, 51, 0.35);
+            border: 1px solid rgba(51, 255, 51, 0.50);
+        }
+        .compy386 scrollbar slider:hover {
+            background-color: rgba(51, 255, 51, 0.75);
+        }
+        .tandy400 scrollbar slider {
+            background-color: rgba(228, 132, 0, 0.35);
+            border: 1px solid rgba(228, 132, 0, 0.50);
+        }
+        .tandy400 scrollbar slider:hover {
+            background-color: rgba(228, 132, 0, 0.75);
+        }
+        .lappy486 scrollbar slider {
+            background-color: rgba(255, 255, 255, 0.40);
+            border: 1px solid rgba(255, 255, 255, 0.60);
+        }
+        .lappy486 scrollbar slider:hover {
+            background-color: rgba(255, 255, 255, 0.85);
+        }
         """
         provider = Gtk.CssProvider()
         provider.load_from_data(css)
@@ -662,6 +770,8 @@ class StrongTermWindow(Gtk.Window):
         """Make the foreground DrawingArea click-through so mouse events reach VTE."""
         gdk_win = widget.get_window()
         if gdk_win is not None:
+            if hasattr(gdk_win, "set_pass_through"):
+                gdk_win.set_pass_through(True)
             empty_region = cairo.Region(cairo.RectangleInt(0, 0, 0, 0))
             gdk_win.input_shape_combine_region(empty_region, 0, 0)
 
@@ -720,6 +830,12 @@ class StrongTermWindow(Gtk.Window):
 
         self._update_font()
         self._sync_vte_margins()
+
+        if hasattr(self, "scrolled_window"):
+            ctx = self.scrolled_window.get_style_context()
+            for c in COMPUTER_ORDER:
+                ctx.remove_class(c)
+            ctx.add_class(comp_key)
 
         if show_banner:
             for line in theme["intro"]:
@@ -1107,6 +1223,39 @@ class StrongTermWindow(Gtk.Window):
             Gdk.KEY_Caps_Lock,
         }
 
+        # Standard terminal keyboard scrolling shortcuts:
+        # Shift+PageUp / Shift+PageDown: scroll one full page
+        # Shift+Home / Shift+End: scroll to top of scrollback / scroll to active prompt
+        # Shift+Up / Shift+Down: scroll line by line
+        if shift:
+            vadj = self.vte.get_vadjustment()
+            if vadj is not None:
+                lower = vadj.get_lower()
+                page_size = vadj.get_page_size()
+                upper = max(lower, vadj.get_upper() - page_size)
+                page_inc = vadj.get_page_increment() or max(10.0, page_size * 0.8)
+                step_inc = vadj.get_step_increment() or 1.0
+                cur = vadj.get_value()
+
+                if keyval in (Gdk.KEY_Page_Up, Gdk.KEY_KP_Page_Up):
+                    vadj.set_value(max(lower, cur - page_inc))
+                    return True
+                if keyval in (Gdk.KEY_Page_Down, Gdk.KEY_KP_Page_Down):
+                    vadj.set_value(min(upper, cur + page_inc))
+                    return True
+                if keyval in (Gdk.KEY_Home, Gdk.KEY_KP_Home):
+                    vadj.set_value(lower)
+                    return True
+                if keyval in (Gdk.KEY_End, Gdk.KEY_KP_End):
+                    vadj.set_value(upper)
+                    return True
+                if keyval in (Gdk.KEY_Up, Gdk.KEY_KP_Up):
+                    vadj.set_value(max(lower, cur - step_inc))
+                    return True
+                if keyval in (Gdk.KEY_Down, Gdk.KEY_KP_Down):
+                    vadj.set_value(min(upper, cur + step_inc))
+                    return True
+
         # Guard against WSLg/XWayland synthetic key-repeat bursts right after clicking to focus the window:
         # When the same hardware keycode fires again without a key-release within the initial repeat delay
         # (< 420ms right after focusing/clicking, or < 240ms normally), swallow the bogus repeat!
@@ -1189,6 +1338,64 @@ class StrongTermWindow(Gtk.Window):
 
         return False
 
+    def _on_vte_scroll_event(self, widget, event):
+        """Handle Ctrl+Wheel font zoom or fallback wheel scroll on VTE terminal."""
+        if event.state & Gdk.ModifierType.CONTROL_MASK:
+            success, dx, dy = (
+                event.get_scroll_deltas()
+                if event.direction == Gdk.ScrollDirection.SMOOTH
+                else (True, 0.0, -1.0 if event.direction == Gdk.ScrollDirection.UP else 1.0)
+            )
+            if success and dy != 0.0:
+                if dy < 0:
+                    self.font_size = min(36, self.font_size + 1)
+                else:
+                    self.font_size = max(8, self.font_size - 1)
+                self._update_font()
+                self.save_current_settings()
+                return True
+
+        if not self.show_scrollbar:
+            # When scrollbar is hidden, manually advance vadjustment so wheel scrolling always works
+            return self._on_window_scroll_event(widget, event)
+
+        return False
+
+    def _on_window_scroll_event(self, widget, event):
+        """Scroll terminal when mouse wheel is turned anywhere over the monitor window."""
+        if event.state & Gdk.ModifierType.CONTROL_MASK:
+            return self._on_vte_scroll_event(widget, event)
+
+        vadj = self.vte.get_vadjustment()
+        if not vadj:
+            return False
+
+        step = max(1.0, vadj.get_step_increment())
+        page_size = vadj.get_page_size()
+        lower = vadj.get_lower()
+        upper = max(lower, vadj.get_upper() - page_size)
+        cur = vadj.get_value()
+        scroll_unit = step * 3.0
+
+        if event.direction == Gdk.ScrollDirection.UP:
+            new_val = max(lower, cur - scroll_unit)
+            if new_val != cur:
+                vadj.set_value(new_val)
+            return True
+        elif event.direction == Gdk.ScrollDirection.DOWN:
+            new_val = min(upper, cur + scroll_unit)
+            if new_val != cur:
+                vadj.set_value(new_val)
+            return True
+        elif event.direction == Gdk.ScrollDirection.SMOOTH:
+            success, dx, dy = event.get_scroll_deltas()
+            if success and dy != 0.0:
+                new_val = max(lower, min(upper, cur + dy * scroll_unit))
+                if new_val != cur:
+                    vadj.set_value(new_val)
+                return True
+        return False
+
     def _build_context_menu(self):
         """Right-click context menu for copy/paste, Settings, computer switching, and Strong Bad extras."""
         self.menu = Gtk.Menu()
@@ -1258,6 +1465,11 @@ class StrongTermWindow(Gtk.Window):
         item_room = Gtk.MenuItem(label="Toggle Computer Room Backdrop (F4)")
         item_room.connect("activate", self._on_toggle_backdrop)
         self.menu.append(item_room)
+
+        item_scrollbar = Gtk.CheckMenuItem(label="Show CRT Scrollbar")
+        item_scrollbar.set_active(self.show_scrollbar)
+        item_scrollbar.connect("toggled", self._on_toggle_scrollbar)
+        self.menu.append(item_scrollbar)
 
         self.menu.append(Gtk.SeparatorMenuItem())
 
@@ -1421,6 +1633,14 @@ class StrongTermWindow(Gtk.Window):
         self.fg_area.queue_draw()
         self.save_current_settings()
 
+    def _on_toggle_scrollbar(self, widget=None):
+        if widget is not None and hasattr(widget, "get_active"):
+            self.show_scrollbar = widget.get_active()
+        else:
+            self.show_scrollbar = not self.show_scrollbar
+        self._apply_scrollbar_visibility()
+        self.save_current_settings()
+
     def _on_toggle_maximize(self, *_):
         if self.is_maximized():
             self.unmaximize()
@@ -1534,6 +1754,24 @@ def parse_args(argv=None):
         help="Start in floating monitor mode without the computer room wall and desk",
     )
     parser.add_argument(
+        "--scrollbar",
+        action="store_true",
+        default=None,
+        help="Show the retro CRT terminal scrollbar",
+    )
+    parser.add_argument(
+        "--no-scrollbar",
+        action="store_false",
+        dest="scrollbar",
+        help="Hide the CRT terminal scrollbar",
+    )
+    parser.add_argument(
+        "--scrollback-lines",
+        type=int,
+        default=None,
+        help="Set scrollback history line limit (default: 10000)",
+    )
+    parser.add_argument(
         "--self-test",
         action="store_true",
         help="Run an offscreen Cairo rendering & module verification self-test and exit",
@@ -1587,6 +1825,8 @@ def main(argv=None):
         command=args.command,
         working_dir=args.working_directory,
         show_backdrop=args.backdrop,
+        show_scrollbar=args.scrollbar,
+        scrollback_lines=args.scrollback_lines,
     )
     win.connect("destroy", Gtk.main_quit)
     win.show_all()
