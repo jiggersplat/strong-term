@@ -71,6 +71,7 @@ DEFAULT_SETTINGS = {
     "show_strongbad": True,
     "show_scrollbar": True,
     "scrollback_lines": 10000,
+    "copy_on_select": False,
     "typing_sound": True,
     "typing_volume": 0.85,
     "voice_sound": True,
@@ -236,6 +237,12 @@ class StrongTermSettingsDialog(Gtk.Dialog):
         grid.attach(self.chk_scrollbar, 0, row, 2, 1)
         row += 1
 
+        self.chk_copy_select = Gtk.CheckButton(label="Copy Text to Clipboard on Select")
+        self.chk_copy_select.set_active(parent_win.copy_on_select)
+        self.chk_copy_select.connect("toggled", self._on_copy_select_toggled)
+        grid.attach(self.chk_copy_select, 0, row, 2, 1)
+        row += 1
+
         self.connect("response", self._on_response)
         self.show_all()
 
@@ -308,6 +315,10 @@ class StrongTermSettingsDialog(Gtk.Dialog):
         self.parent_win._apply_scrollbar_visibility()
         self.parent_win.save_current_settings()
 
+    def _on_copy_select_toggled(self, chk):
+        self.parent_win.copy_on_select = chk.get_active()
+        self.parent_win.save_current_settings()
+
     def _on_response(self, dialog, response_id):
         if response_id == Gtk.ResponseType.REJECT:
             # Reset to defaults
@@ -323,6 +334,7 @@ class StrongTermSettingsDialog(Gtk.Dialog):
             self.chk_backdrop.set_active(DEFAULT_SETTINGS["show_backdrop"])
             self.chk_scan.set_active(DEFAULT_SETTINGS["show_scanlines"])
             self.chk_scrollbar.set_active(DEFAULT_SETTINGS["show_scrollbar"])
+            self.chk_copy_select.set_active(DEFAULT_SETTINGS["copy_on_select"])
             self.parent_win.show_scrollbar = DEFAULT_SETTINGS["show_scrollbar"]
             self.parent_win._apply_scrollbar_visibility()
             return
@@ -359,6 +371,7 @@ class StrongTermWindow(Gtk.Window):
             self.scrollback_lines = int(scrollback_lines)
         else:
             self.scrollback_lines = int(self.settings.get("scrollback_lines", 10000))
+        self.copy_on_select = bool(self.settings.get("copy_on_select", False))
         self.sb_scale = float(self.settings.get("sb_scale", 1.0))
         self.reflection_opacity = float(self.settings.get("reflection_opacity", 0.20))
         self.sb_opacity = 1.0
@@ -462,6 +475,7 @@ class StrongTermWindow(Gtk.Window):
             "show_strongbad": self.show_strongbad,
             "show_scrollbar": self.show_scrollbar,
             "scrollback_lines": self.scrollback_lines,
+            "copy_on_select": self.copy_on_select,
             "typing_sound": bool(self.audio.typing_enabled) if self.audio else True,
             "typing_volume": round(float(self.audio.typing_volume), 2) if self.audio else 0.85,
             "voice_sound": bool(self.audio.voice_enabled) if self.audio else True,
@@ -510,6 +524,7 @@ class StrongTermWindow(Gtk.Window):
         self.scrolled_window.set_hexpand(True)
         self.scrolled_window.set_vexpand(True)
         self.scrolled_window.set_shadow_type(Gtk.ShadowType.NONE)
+        self.scrolled_window.set_kinetic_scrolling(False)
         v_policy = Gtk.PolicyType.AUTOMATIC if self.show_scrollbar else Gtk.PolicyType.NEVER
         self.scrolled_window.set_policy(Gtk.PolicyType.NEVER, v_policy)
         self.scrolled_window.add_events(Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK)
@@ -534,6 +549,7 @@ class StrongTermWindow(Gtk.Window):
         self.vte.connect("focus-in-event", self._on_focus_in)
         self.vte.connect("motion-notify-event", self._on_vte_motion)
         self.vte.connect("scroll-event", self._on_vte_scroll_event)
+        self.vte.connect("selection-changed", self._on_vte_selection_changed)
         self.vte.connect("commit", self._on_vte_commit)
         self.vte.connect("bell", self._on_vte_bell)
         self.vte.connect("window-title-changed", self._on_vte_title_changed)
@@ -822,6 +838,10 @@ class StrongTermWindow(Gtk.Window):
 
         self.vte.set_colors(fg, bg, palette)
         self.vte.set_color_cursor(cursor)
+        if hasattr(self.vte, "set_color_highlight"):
+            self.vte.set_color_highlight(fg)
+        if hasattr(self.vte, "set_color_highlight_foreground"):
+            self.vte.set_color_highlight_foreground(bg)
 
         if theme.get("cursor_shape") == "block":
             self.vte.set_cursor_shape(Vte.CursorShape.BLOCK)
@@ -1316,6 +1336,10 @@ class StrongTermWindow(Gtk.Window):
         if (ctrl and shift and keyval in (Gdk.KEY_C, Gdk.KEY_c)) or (ctrl and keyval == Gdk.KEY_Insert):
             self.vte.copy_clipboard_format(Vte.Format.TEXT)
             return True
+        if ctrl and not shift and keyval in (Gdk.KEY_C, Gdk.KEY_c) and self.vte.get_has_selection():
+            self.vte.copy_clipboard_format(Vte.Format.TEXT)
+            self.vte.unselect_all()
+            return True
         if (ctrl and shift and keyval in (Gdk.KEY_V, Gdk.KEY_v)) or (shift and keyval == Gdk.KEY_Insert):
             self.vte.paste_clipboard()
             return True
@@ -1400,9 +1424,9 @@ class StrongTermWindow(Gtk.Window):
         """Right-click context menu for copy/paste, Settings, computer switching, and Strong Bad extras."""
         self.menu = Gtk.Menu()
 
-        item_copy = Gtk.MenuItem(label="Copy (Ctrl+Shift+C)")
-        item_copy.connect("activate", lambda *_: self.vte.copy_clipboard_format(Vte.Format.TEXT))
-        self.menu.append(item_copy)
+        self.item_copy = Gtk.MenuItem(label="Copy (Ctrl+Shift+C)")
+        self.item_copy.connect("activate", lambda *_: self.vte.copy_clipboard_format(Vte.Format.TEXT))
+        self.menu.append(self.item_copy)
 
         item_paste = Gtk.MenuItem(label="Paste (Ctrl+Shift+V)")
         item_paste.connect("activate", lambda *_: self.vte.paste_clipboard())
@@ -1411,6 +1435,11 @@ class StrongTermWindow(Gtk.Window):
         item_select_all = Gtk.MenuItem(label="Select All")
         item_select_all.connect("activate", lambda *_: self.vte.select_all())
         self.menu.append(item_select_all)
+
+        item_copy_select = Gtk.CheckMenuItem(label="Copy Text on Select")
+        item_copy_select.set_active(self.copy_on_select)
+        item_copy_select.connect("toggled", self._on_toggle_copy_on_select)
+        self.menu.append(item_copy_select)
 
         self.menu.append(Gtk.SeparatorMenuItem())
 
@@ -1483,21 +1512,43 @@ class StrongTermWindow(Gtk.Window):
 
         self.menu.show_all()
 
+    def _popup_context_menu(self, event):
+        if hasattr(self, "item_copy"):
+            self.item_copy.set_sensitive(self.vte.get_has_selection())
+        self.menu.popup_at_pointer(event)
+
+    def _on_vte_selection_changed(self, terminal):
+        if self.copy_on_select and terminal.get_has_selection():
+            terminal.copy_clipboard_format(Vte.Format.TEXT)
+
+    def _on_toggle_copy_on_select(self, widget=None):
+        if widget is not None and hasattr(widget, "get_active"):
+            self.copy_on_select = widget.get_active()
+        else:
+            self.copy_on_select = not self.copy_on_select
+        self.save_current_settings()
+
     def _on_vte_button_press(self, widget, event):
         self._last_focus_time = time.monotonic()
         self._active_hw_keycode = None
         if event.type == Gdk.EventType.BUTTON_PRESS and event.button == 3:
-            self.menu.popup_at_pointer(event)
+            self._popup_context_menu(event)
             return True
+        if event.button == 1 and not self.vte.has_focus():
+            self.vte.grab_focus()
         return False
 
     def _on_window_button_press(self, widget, event):
         """Handle right-click menu, corner resize, Lappy bar clicks, and thresholded bezel dragging."""
         self._last_focus_time = time.monotonic()
         self._active_hw_keycode = None
+        if Gtk.get_event_widget(event) is self.vte or (
+            event.window is not None and event.window == self.vte.get_window()
+        ):
+            return False
         if event.type == Gdk.EventType.BUTTON_PRESS:
             if event.button == 3:
-                self.menu.popup_at_pointer(event)
+                self._popup_context_menu(event)
                 return True
             if event.button == 1:
                 width = self.get_allocated_width()
