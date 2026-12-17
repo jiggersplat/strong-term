@@ -81,3 +81,7 @@ sudo apt install ./strong-term_1.0.0_all.deb
 ## Disclaimer
 
 StrongTerm is an unofficial, non-commercial fan project. It is not affiliated with, endorsed by, or sponsored by The Brothers Chaps or homestarrunner.com. Strong Bad, Homestar Runner, Trogdor, Compy 386, Lappy 486, Tandy 400 and all related characters, names, artwork and audio are the property of their respective owners.
+
+## License
+
+The source code is released under the MIT License (see `LICENSE`). The license does not cover any Homestar Runner characters, artwork or audio.
