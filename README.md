@@ -77,3 +77,7 @@ sudo apt install ./strong-term_1.0.0_all.deb
 - `--scrollbar` / `--no-scrollbar`: Enable or disable the retro CRT scrollbar
 - `--scrollback-lines N`: Set scrollback history line limit (default: 10,000)
 - `--self-test`: Run offscreen Cairo rendering and theme verification self-test
+
+## Disclaimer
+
+StrongTerm is an unofficial, non-commercial fan project. It is not affiliated with, endorsed by, or sponsored by The Brothers Chaps or homestarrunner.com. Strong Bad, Homestar Runner, Trogdor, Compy 386, Lappy 486, Tandy 400 and all related characters, names, artwork and audio are the property of their respective owners.
